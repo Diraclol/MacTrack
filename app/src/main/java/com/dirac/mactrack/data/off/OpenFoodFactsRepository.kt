@@ -1,5 +1,6 @@
 package com.dirac.mactrack.data.off
 
+import com.dirac.mactrack.data.network.RequestPacer
 import com.dirac.mactrack.data.food.FoodDetail
 import com.dirac.mactrack.data.food.Nutrients
 import com.dirac.mactrack.data.food.PortionUnit
@@ -26,8 +27,16 @@ data class OffProduct(
 // offline CNF + saved foods. No new dependency: JVM HttpURLConnection + Android's org.json.
 class OpenFoodFactsRepository {
 
+    // OFF currently allows 10 searches/minute and 15 product reads/minute per IP. Leave a small
+    // margin at minute boundaries. The application shares this repository across search, scan and AI.
+    private val searchPacer = RequestPacer(intervalMillis = 6_100)
+    private val productPacer = RequestPacer(intervalMillis = 4_100)
+
     suspend fun lookup(barcode: String): FoodDetail? = withContext(Dispatchers.IO) {
-        val json = fetch(barcode) ?: return@withContext null
+        val digits = barcode.filter { it.isDigit() }
+        if (digits.isEmpty()) return@withContext null
+        productPacer.awaitTurn()
+        val json = fetch(digits) ?: return@withContext null
         if (json.optInt("status", 0) != 1) return@withContext null
         val product = json.optJSONObject("product") ?: return@withContext null
         toFoodDetail(barcode, product)
@@ -39,6 +48,7 @@ class OpenFoodFactsRepository {
     suspend fun searchByName(query: String, limit: Int = 20): List<OffProduct> = withContext(Dispatchers.IO) {
         val q = query.trim()
         if (q.length < 3) return@withContext emptyList()
+        searchPacer.awaitTurn()
         val json = fetchSearch(q, limit) ?: return@withContext emptyList()
         val arr = json.optJSONArray("products") ?: return@withContext emptyList()
         val out = mutableListOf<OffProduct>()
