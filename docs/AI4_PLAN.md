@@ -6,7 +6,7 @@ reasonable calculations, and save the result as a **new Recipe or a new Meal** d
 user asked for.
 
 This doc records the chosen architecture and the staged build. The deterministic core is built and the
-flow is wired into the AI tab; what remains is on-device testing with a real Gemini key.
+flow is wired into the AI tab; live Gemini 3.5 Flash-Lite preview/save tests passed on the emulator on 2026-12-16.
 
 ## Architecture decision: AI parses -> app resolves + saves (NOT model function-calling)
 
@@ -63,7 +63,7 @@ plain, unit-testable Kotlin.
   new Recipe or MealTemplate, skipping+reporting anything unresolved (saves nothing if none resolve).
   Device-tested.
 
-- **[BUILT — needs on-device test] Stage 4 — wired into `AiViewModel`.** Chosen behaviour:
+- **[VERIFIED — 2026-12-16] Stage 4 — wired into `AiViewModel`.** Chosen behaviour:
   **preview first, save on confirm**. Flow, as shipped:
   1. `SYSTEM_PROMPT` now tells the model to answer a "make a recipe/meal from these" request with ONLY
      the JSON object `{ "target": "recipe"|"meal", "name", "ingredients": [ {name, quantity, unit} ] }`
@@ -93,3 +93,31 @@ plain, unit-testable Kotlin.
    refuse and ask?
 4. **Auto-save vs confirm**: RESOLVED — **preview first, save on confirm** (Stage 4). The build shows a
    preview bubble with totals and unmatched items; a Save button commits it. Safer than auto-save.
+
+## Verification checkpoint — 2026-12-16
+
+Six isolated Android integration tests cover parsed JSON -> saved-food/CNF resolution -> preview ->
+recipe/meal persistence, skipped unit conversions, empty usable previews, fenced/malformed replies,
+and non-finite quantities. The new regression reproduced a parser bug accepting `NaN`; the parser
+now skips quantities that are not finite positive numbers. The successful live model reply also
+resolves all three ingredients against the real bundled CNF database and saves a recipe.
+
+Two live emulator UI tests pass with `gemini-3.5-flash-lite`, the real AiClient streaming path,
+the app's actual system prompt, AiViewModel, and AiScreen. They submit a recipe/meal request through
+the chat input, verify a readable preview (568 kcal, 49 g protein from controlled saved foods),
+confirm no recipe/meal exists before Save, tap Save, and inspect the resulting Room rows and amounts.
+Each test uses an in-memory database and temporary encrypted test preferences; personal device data
+and normal AI preferences are untouched. The temporary key files and test settings were removed.
+
+`AiRecipeLiveTest` is opt-in because it makes real API calls. Without the `ai4LiveKeyFile`
+instrumentation argument it skips. To repeat, provision a temporary key file in the target app's
+private cache on an isolated emulator, then run the class with that file's basename as the argument.
+Never pass a literal key through instrumentation arguments or commit one to source. Remove the
+cache file after the run; connected tests may uninstall the emulator app automatically.
+
+Evidence: `build/verification/ai4-live-20261216/results/` contains the two-test live XML report.
+The six offline test results are in the standard connected-test report directory.
+
+AI-4 is complete for the tested free model. The earlier Neon request returned HTTP 429 with
+free-tier quota zero; Neon-specific validation remains a separate project-quota limitation.
+See [GEMINI_MODELS.md](GEMINI_MODELS.md).

@@ -30,7 +30,7 @@ object RecipeRequestParser {
                 // quantity may arrive as a number or a numeric string.
                 val qty = o.optDouble("quantity", Double.NaN)
                     .let { if (it.isNaN()) o.optString("quantity").trim().toDoubleOrNull() ?: 0.0 else it }
-                if (qty <= 0.0) continue
+                if (!qty.isFinite() || qty <= 0.0) continue
                 val unit = o.optString("unit").trim().ifBlank { "serving" }
                 add(ParsedIngredient(name = n, quantity = qty, unit = unit))
             }

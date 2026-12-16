@@ -47,18 +47,16 @@ import com.dirac.mactrack.ui.common.BackBar
 
 private val FieldShape = RoundedCornerShape(16.dp)
 
-// Suggested Gemini model endpoints, cheapest/fastest first. gemini-3.5-flash-lite is the app default
-// (main); gemini-3.1-flash-lite is the backup -- same tier, but a SEPARATE per-model daily bucket, so
-// the two together give ~1,000 req/day of headroom. (gemini-2.5-flash is intentionally omitted: it
-// 404s for new accounts.) The field stays editable, so a homelab model name (e.g. "qwen2.5-vl") can be
-// typed in when the base URL points at a local server.
+// Verified against Google's model/lifecycle docs on 2026-12-16. Keep the lightweight default;
+// availability and quotas depend on the user's project. The editable field also accepts local models.
 private val SUGGESTED_MODELS = listOf(
     "gemini-3.5-flash-lite",
-    "gemini-3.1-flash-lite",
-    "gemini-3.5-flash",
+    "gemini-4-neon",
+    "gemini-4-hydrogen",
+    "gemini-4-carbon",
+    "gemini-3.8-flash",
     "gemini-3.6-flash",
-    "gemini-3.7-flash",
-    "gemini-3.1-pro-preview"
+    "gemini-3.1-flash-lite"
 )
 
 // AI connection settings: base URL, model, and the API key (stored encrypted via the Keystore).
