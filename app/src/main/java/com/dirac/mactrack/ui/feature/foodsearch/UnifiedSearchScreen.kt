@@ -362,7 +362,7 @@ private fun AllTab(
     query: String,
     recent: List<com.dirac.mactrack.data.entity.MealEntry>,
     custom: List<com.dirac.mactrack.data.entity.FoodItem>,
-    common: List<com.dirac.mactrack.data.cnf.CnfFood>,
+    common: List<CnfSearchHit>,
     branded: List<com.dirac.mactrack.data.off.OffProduct>,
     searchingBranded: Boolean,
     onOpenFood: (String, String) -> Unit,
@@ -448,10 +448,14 @@ private fun AllTab(
             }
             if (common.isNotEmpty()) {
                 item { SectionLabel("Common") }
-                items(items = common, key = { "n_" + it.code }) { food ->
+                items(items = common, key = { "n_" + it.food.code }) { hit ->
+                    val food = hit.food
+                    val measure = hit.preferredMeasure
+                    val scale = (measure?.grams ?: 100.0) / 100.0
+                    val portionLabel = measure?.let { "${it.description} (${it.grams.roundToInt()} g)" } ?: "100 g"
                     FoodRow(
                         name = food.name,
-                        line = "${food.kcal.roundToInt()} cal · ${food.protein.roundToInt()}P ${food.carb.roundToInt()}C ${food.fat.roundToInt()}F · per 100 g",
+                        line = "${(food.kcal * scale).roundToInt()} cal · ${(food.protein * scale).roundToInt()}P ${(food.carb * scale).roundToInt()}C ${(food.fat * scale).roundToInt()}F · per $portionLabel",
                         onOpen = { if (isPicker) viewModel.addIngredient("cnf", food.code.toString(), food.name) else onOpenFood("cnf", food.code.toString()) },
                         onAdd = { if (isPicker) viewModel.addIngredient("cnf", food.code.toString(), food.name) else viewModel.addToCart("cnf", food.code.toString()) }
                     )
@@ -465,9 +469,11 @@ private fun AllTab(
                     item { EmptyHint("Searching online…") }
                 } else {
                     items(items = branded, key = { "b_" + it.code }) { p ->
+                        val scale = p.defaultGrams / 100.0
+                        val portionLabel = if (p.hasDeclaredServing) p.defaultServingLabel else "100 g (weight fallback)"
                         FoodRow(
                             name = p.name,
-                            line = "${p.kcalPer100.roundToInt()} cal · ${p.proteinPer100.roundToInt()}P ${p.carbPer100.roundToInt()}C ${p.fatPer100.roundToInt()}F · per 100 g",
+                            line = "${(p.kcalPer100 * scale).roundToInt()} cal · ${(p.proteinPer100 * scale).roundToInt()}P ${(p.carbPer100 * scale).roundToInt()}C ${(p.fatPer100 * scale).roundToInt()}F · per $portionLabel",
                             onOpen = { onOpenFood("branded", p.code) },
                             onAdd = { viewModel.addToCart("branded", p.code) }
                         )

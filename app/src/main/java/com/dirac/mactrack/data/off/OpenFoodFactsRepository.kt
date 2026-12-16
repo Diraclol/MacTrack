@@ -19,7 +19,11 @@ data class OffProduct(
     val kcalPer100: Double,
     val proteinPer100: Double,
     val carbPer100: Double,
-    val fatPer100: Double
+    val fatPer100: Double,
+    val defaultServingLabel: String = "g",
+    val defaultAmount: Double = 100.0,
+    val defaultGrams: Double = 100.0,
+    val hasDeclaredServing: Boolean = false
 )
 
 // Looks up a barcode against Open Food Facts -- the "branded" food source. Online-only: on no
@@ -61,6 +65,7 @@ class OpenFoodFactsRepository {
             val brand = p.optString("brands").split(",").firstOrNull()?.trim().orEmpty()
             val name = if (brand.isNotBlank()) "$base ($brand)" else base
             val n = p.optJSONObject("nutriments")
+            val serving = OffServingParser.parse(p)
             out.add(
                 OffProduct(
                     code = code,
@@ -68,7 +73,11 @@ class OpenFoodFactsRepository {
                     kcalPer100 = n?.optDouble("energy-kcal_100g", 0.0) ?: 0.0,
                     proteinPer100 = n?.optDouble("proteins_100g", 0.0) ?: 0.0,
                     carbPer100 = n?.optDouble("carbohydrates_100g", 0.0) ?: 0.0,
-                    fatPer100 = n?.optDouble("fat_100g", 0.0) ?: 0.0
+                    fatPer100 = n?.optDouble("fat_100g", 0.0) ?: 0.0,
+                    defaultServingLabel = serving.unitLabel,
+                    defaultAmount = serving.defaultAmount,
+                    defaultGrams = serving.grams,
+                    hasDeclaredServing = serving.hasDeclaredServing
                 )
             )
         }
@@ -82,7 +91,7 @@ class OpenFoodFactsRepository {
             val url = URL(
                 "https://world.openfoodfacts.org/cgi/search.pl?search_terms=$encoded" +
                     "&search_simple=1&action=process&json=1&page_size=$limit" +
-                    "&fields=code,product_name,product_name_en,brands,nutriments"
+                    "&fields=code,product_name,product_name_en,brands,nutriments,serving_size,serving_quantity,serving_quantity_unit"
             )
             conn = (url.openConnection() as HttpURLConnection).apply {
                 requestMethod = "GET"
@@ -147,16 +156,19 @@ class OpenFoodFactsRepository {
         }
         val name = if (brand.isNotBlank()) "$baseName ($brand)" else baseName
 
-        val servingG = product.optDouble("serving_quantity", 0.0)
+        val serving = OffServingParser.parse(product)
         val units = buildList {
+            if (serving.hasDeclaredServing) {
+                add(PortionUnit(serving.unitLabel, perGram * serving.grams, serving.grams))
+            }
             add(PortionUnit("g", perGram, 1.0))
             add(PortionUnit("oz", perGram * 28.3495, 28.3495))
-            if (servingG > 0.0) add(PortionUnit("serving", perGram * servingG, servingG))
         }
-        return if (servingG > 0.0) {
-            FoodDetail(name, units, defaultUnitLabel = "serving", defaultAmount = 1.0)
-        } else {
-            FoodDetail(name, units, defaultUnitLabel = "g", defaultAmount = 100.0)
-        }
+        return FoodDetail(
+            name = name,
+            units = units,
+            defaultUnitLabel = serving.unitLabel,
+            defaultAmount = serving.defaultAmount
+        )
     }
 }
