@@ -142,6 +142,68 @@ class TodayScreenTest {
     }
 
     @Test
+    fun copiedEntriesPasteOnAnotherDayWithNewIdsAndOriginalTimes() {
+        runBlocking {
+            val yogurt = requireNotNull(database.mealEntryDao().getById("test-yogurt"))
+            database.mealEntryDao().insert(yogurt.copy(id = "test-oats", foodName = "Oats", timeMinutes = 485))
+        }
+        compose.waitUntil(timeoutMillis = 10_000) {
+            compose.onAllNodesWithText("Oats").fetchSemanticsNodes().isNotEmpty()
+        }
+        compose.onNodeWithContentDescription("Select entries").performClick()
+        compose.onNodeWithText("Greek yogurt").performClick()
+        compose.onNodeWithText("Oats").performClick()
+        compose.onNodeWithText("2 selected").assertIsDisplayed()
+        compose.onNodeWithText("Copy").performClick()
+
+        val nextDay = startDate.plusDays(1)
+        compose.onNodeWithContentDescription("Next day").performClick()
+        compose.onNodeWithText("Paste").performClick()
+        compose.onNode(hasText("Paste") and hasAnyAncestor(isDialog())).performClick()
+        compose.waitUntil(timeoutMillis = 10_000) {
+            compose.onAllNodesWithText("Oats").fetchSemanticsNodes().isNotEmpty()
+        }
+        val entries = runBlocking { database.mealEntryDao().getAllOnce() }
+        val originals = entries.filter { it.date == startDate.toString() }.sortedBy { it.timeMinutes }
+        val copies = entries.filter { it.date == nextDay.toString() }.sortedBy { it.timeMinutes }
+        assertEquals(2, originals.size)
+        assertEquals(2, copies.size)
+        originals.zip(copies).forEach { (original, copy) ->
+            org.junit.Assert.assertNotEquals(original.id, copy.id)
+            assertEquals(original, copy.copy(
+                id = original.id, date = original.date, createdAt = original.createdAt, updatedAt = original.updatedAt
+            ))
+        }
+    }
+
+    @Test
+    fun selectedEntryMovesToAnEmptyHourAndRemovalRequiresConfirmation() {
+        compose.waitUntil(timeoutMillis = 10_000) {
+            compose.onAllNodesWithText("Greek yogurt").fetchSemanticsNodes().isNotEmpty()
+        }
+        compose.onNodeWithContentDescription("Select entries").performClick()
+        compose.onNodeWithText("Greek yogurt").performClick()
+        compose.onNodeWithText("Move").performClick()
+        compose.onNodeWithText("Keep original times").performClick()
+        compose.onNodeWithText("1 AM").performClick()
+        compose.onNode(hasText("Move") and hasAnyAncestor(isDialog())).performClick()
+        compose.waitUntil(timeoutMillis = 10_000) {
+            compose.onAllNodesWithText("1 AM").fetchSemanticsNodes().isNotEmpty()
+        }
+        assertEquals(60, runBlocking { database.mealEntryDao().getById("test-yogurt") }?.timeMinutes)
+
+        compose.onNodeWithContentDescription("Select entries").performClick()
+        compose.onNodeWithText("Greek yogurt").performClick()
+        compose.onNodeWithText("Remove").performClick()
+        compose.onNodeWithText("Greek yogurt").assertIsDisplayed()
+        compose.onNode(hasText("Remove") and hasAnyAncestor(isDialog())).performClick()
+        compose.waitUntil(timeoutMillis = 10_000) {
+            compose.onAllNodesWithText("Greek yogurt").fetchSemanticsNodes().isEmpty()
+        }
+        assertNull(runBlocking { database.mealEntryDao().getById("test-yogurt") })
+    }
+
+    @Test
     fun addButtonsUseTheirHourAndEmptyHoursCanBeShown() {
         val emptyHourAdd = compose.onNodeWithContentDescription("Add food at 12 AM")
         emptyHourAdd.assertDoesNotExist()

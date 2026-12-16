@@ -5,6 +5,7 @@ import androidx.room.Delete
 import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
+import androidx.room.Transaction
 import com.dirac.mactrack.data.entity.MealEntry
 import kotlinx.coroutines.flow.Flow
 
@@ -58,4 +59,19 @@ interface MealEntryDao {
 
     @Delete
     suspend fun delete(entry: MealEntry)
+
+    @Delete
+    suspend fun deleteAll(entries: List<MealEntry>)
+
+    @Query(
+        "UPDATE meal_entries SET date = :date, timeMinutes = COALESCE(:timeMinutes, timeMinutes), " +
+            "updatedAt = :updatedAt WHERE id IN (:ids)"
+    )
+    suspend fun updateEntryPlacement(ids: List<String>, date: String, timeMinutes: Int?, updatedAt: Long)
+
+    @Transaction
+    suspend fun moveEntries(ids: List<String>, date: String, timeMinutes: Int?, updatedAt: Long) {
+        // Stay below SQLite's parameter limit even for a large selection.
+        ids.chunked(900).forEach { updateEntryPlacement(it, date, timeMinutes, updatedAt) }
+    }
 }
