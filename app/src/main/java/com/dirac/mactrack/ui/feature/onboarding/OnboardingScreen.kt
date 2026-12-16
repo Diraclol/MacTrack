@@ -12,11 +12,13 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -28,6 +30,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -96,6 +99,7 @@ private const val LAST_STEP = 9
 
 @Composable
 fun OnboardingScreen(modifier: Modifier = Modifier) {
+    var showAccountChoice by rememberSaveable { mutableStateOf(true) }
     val goalViewModel: GoalViewModel = viewModel(factory = GoalViewModel.Factory)
     val profileViewModel: ProfileViewModel = viewModel(factory = ProfileViewModel.Factory)
 
@@ -110,6 +114,11 @@ fun OnboardingScreen(modifier: Modifier = Modifier) {
     var protein by remember { mutableStateOf(ProteinLevel.MODERATE) }
     var fat by remember { mutableStateOf(FatLevel.MODERATE) }
     var showAdvanced by remember { mutableStateOf(false) }
+
+    if (showAccountChoice) {
+        OnboardingAccountChoice(onContinue = { showAccountChoice = false }, modifier = modifier)
+        return
+    }
 
     val ageVal = age.toIntOrNull()
     val heightVal = height.toDoubleOrNull()
@@ -257,6 +266,8 @@ fun OnboardingScreen(modifier: Modifier = Modifier) {
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             if (step > 0) {
                 OutlinedButton(onClick = { step-- }, modifier = Modifier.weight(1f)) { Text("Back") }
+            } else {
+                OutlinedButton(onClick = { showAccountChoice = true }, modifier = Modifier.weight(1f)) { Text("Back") }
             }
             Button(
                 onClick = { if (step < LAST_STEP) step++ else finish() },
@@ -266,6 +277,45 @@ fun OnboardingScreen(modifier: Modifier = Modifier) {
                 Text(if (step < LAST_STEP) "Next" else "Finish")
             }
         }
+    }
+}
+
+@Composable
+internal fun OnboardingAccountChoice(onContinue: () -> Unit, modifier: Modifier = Modifier) {
+    var showComingSoon by rememberSaveable { mutableStateOf(false) }
+    Column(
+        modifier = modifier.fillMaxSize().safeDrawingPadding().padding(16.dp).verticalScroll(rememberScrollState()),
+        verticalArrangement = Arrangement.spacedBy(16.dp)
+    ) {
+        ScreenHeading("Welcome to MacTrack")
+        Text(
+            "Track your food, calories, and macros with your data stored on this device.",
+            style = MaterialTheme.typography.bodyLarge
+        )
+        Button(onClick = { showComingSoon = true }, modifier = Modifier.fillMaxWidth()) {
+            Text("Create an account")
+        }
+        Text(
+            "Accounts are coming soon. You can start tracking without one.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        OutlinedButton(onClick = onContinue, modifier = Modifier.fillMaxWidth()) {
+            Text("Continue without an account")
+        }
+    }
+    if (showComingSoon) {
+        AlertDialog(
+            onDismissRequest = { showComingSoon = false },
+            title = { Text("Accounts are coming soon") },
+            text = { Text("For now, continue without an account to set up MacTrack. Your tracking data stays on this device.") },
+            confirmButton = {
+                TextButton(onClick = { showComingSoon = false; onContinue() }) {
+                    Text("Continue without an account")
+                }
+            },
+            dismissButton = { TextButton(onClick = { showComingSoon = false }) { Text("Back") } }
+        )
     }
 }
 
