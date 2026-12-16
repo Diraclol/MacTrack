@@ -27,6 +27,9 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import com.dirac.mactrack.ui.common.NutrientTile
+import com.dirac.mactrack.ui.common.NutrientTileData
+import com.dirac.mactrack.ui.common.NutrientTileStyle
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -163,9 +166,6 @@ private fun MacroCard(avg: WeeklyAvg, goal: Goal?, onClick: () -> Unit) {
     }
 }
 
-private data class NutrientTileData(
-    val key: String, val label: String, val value: String, val fraction: Float, val color: Color
-)
 
 // The dashboard nutrients section: same tile look as the food log's nutrient box, but bigger — a 2x2
 // grid of tappable tiles (7-day average vs each soft daily reference), inside a card with a See more
@@ -199,7 +199,7 @@ private fun NutrientCard(avg: NutrientAvg, onOpenNutrient: (String) -> Unit) {
             // Food Logging card visible on the dashboard.
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 tiles.forEach { t ->
-                    NutrientTile(t, Modifier.weight(1f)) { onOpenNutrient(t.key) }
+                    NutrientTile(t, Modifier.weight(1f), style = NutrientTileStyle.Dashboard) { onOpenNutrient(t.key) }
                 }
             }
             if (avg.days == 0) {
@@ -209,29 +209,6 @@ private fun NutrientCard(avg: NutrientAvg, onOpenNutrient: (String) -> Unit) {
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
-        }
-    }
-}
-
-@Composable
-private fun NutrientTile(d: NutrientTileData, modifier: Modifier, onClick: () -> Unit) {
-    Surface(
-        modifier = modifier.clickable { onClick() },
-        color = MaterialTheme.colorScheme.surfaceVariant,
-        shape = RoundedCornerShape(14.dp)
-    ) {
-        Column(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 10.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp)
-        ) {
-            Text(d.label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
-            Text(d.value, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, maxLines = 1)
-            LinearProgressIndicator(
-                progress = { d.fraction },
-                color = d.color,
-                trackColor = MaterialTheme.colorScheme.surface,
-                modifier = Modifier.fillMaxWidth().height(5.dp).clip(RoundedCornerShape(3.dp))
-            )
         }
     }
 }
