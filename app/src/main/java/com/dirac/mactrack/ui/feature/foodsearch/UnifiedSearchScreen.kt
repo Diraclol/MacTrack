@@ -24,6 +24,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.AddPhotoAlternate
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
@@ -98,6 +99,7 @@ fun UnifiedSearchScreen(
     onCreateMeal: () -> Unit = {},
     onCreateRecipe: () -> Unit = {},
     onScanBarcode: () -> Unit = {},
+    onOpenAiPhoto: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val viewModel: UnifiedSearchViewModel = viewModel(factory = UnifiedSearchViewModel.Factory)
@@ -256,10 +258,20 @@ fun UnifiedSearchScreen(
                 ) {
                     if (showSearchBar) {
                         // Branded products can't be ingredients in picker mode.
-                        val barcode: (@Composable () -> Unit)? = if (isPicker) null else {
+                        val shortcuts: (@Composable () -> Unit)? = if (isPicker) null else {
                             {
-                                IconButton(onClick = onScanBarcode) {
-                                    Icon(Icons.Filled.QrCodeScanner, contentDescription = "Scan a barcode")
+                                Row {
+                                    if (onOpenAiPhoto != null) {
+                                        IconButton(
+                                            onClick = { focusManager.clearFocus(); onOpenAiPhoto() },
+                                            enabled = !loggingCart
+                                        ) {
+                                            Icon(Icons.Filled.AddPhotoAlternate, contentDescription = "Choose food photo for AI")
+                                        }
+                                    }
+                                    IconButton(onClick = onScanBarcode) {
+                                        Icon(Icons.Filled.QrCodeScanner, contentDescription = "Scan a barcode")
+                                    }
                                 }
                             }
                         }
@@ -268,7 +280,7 @@ fun UnifiedSearchScreen(
                             onValueChange = viewModel::onQueryChange,
                             placeholder = { Text("Search for a food") },
                             leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
-                            trailingIcon = barcode,
+                            trailingIcon = shortcuts,
                             shape = MaterialTheme.shapes.medium,
                             colors = OutlinedTextFieldDefaults.colors(
                                 focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,

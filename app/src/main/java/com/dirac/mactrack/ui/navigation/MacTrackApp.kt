@@ -53,6 +53,7 @@ import com.dirac.mactrack.ui.feature.streak.FoodLogCalendarScreen
 
 private const val FOOD_DETAIL_ROUTE = "food_detail/{source}/{id}?hour={hour}"
 private const val SCANNER_ROUTE = "scanner?hour={hour}"
+private const val AI_ROUTE = "ai?photo={photo}&hour={hour}"
 
 private fun String.atLogHour(hour: Int?) = if (hour == null) this else "$this?hour=$hour"
 
@@ -61,7 +62,8 @@ private fun String.atLogHour(hour: Int?) = if (hour == null) this else "$this?ho
 fun MacTrackApp() {
     val navController = rememberNavController()
     val backStackEntry by navController.currentBackStackEntryAsState()
-    val currentRoute = backStackEntry?.destination?.route
+    val currentRoute = backStackEntry?.destination?.route?.let { if (it == AI_ROUTE) Destination.AI.route else it }
+    val isAiPhotoVisit = currentRoute == Destination.AI.route && backStackEntry?.arguments?.getBoolean("photo") == true
     val app = LocalContext.current.applicationContext as MacTrackApplication
 
     val tabRoutes = Destination.entries.map { it.route }
@@ -81,6 +83,11 @@ fun MacTrackApp() {
     val aiEnabled by themeViewModel.aiEnabled.collectAsState()
     val navDestinations = if (aiEnabled) Destination.entries.toList()
         else Destination.entries.filter { it != Destination.AI }
+    fun openAiPhoto(hour: Int? = null) {
+        navController.navigate("ai?photo=true" + if (hour == null) "" else "&hour=$hour") {
+            launchSingleTop = true
+        }
+    }
 
     Scaffold(
         containerColor = Color.Transparent,
@@ -95,7 +102,9 @@ fun MacTrackApp() {
                             selected = currentRoute == destination.route,
                             onClick = {
                                 navController.navigate(destination.route) {
-                                    popUpTo(navController.graph.startDestinationId) { saveState = true }
+                                    // A photo shortcut can carry a specific logging hour. Don't
+                                    // restore that visit as the regular AI tab later.
+                                    popUpTo(navController.graph.startDestinationId) { saveState = !isAiPhotoVisit }
                                     launchSingleTop = true
                                     restoreState = true
                                 }
@@ -143,6 +152,7 @@ fun MacTrackApp() {
                     onOpenSearchAtHour = { hour -> navController.navigate("food_search".atLogHour(hour)) },
                     onOpenEntry = { entryId -> navController.navigate("food_detail/entry/$entryId") },
                     onOpenNutrient = { key -> navController.navigate("nutrient_detail/$key") },
+                    onOpenAiPhoto = if (aiEnabled) ({ openAiPhoto() }) else null,
                     onScanBarcode = { navController.navigate("scanner") }
                 )
             }
@@ -153,8 +163,18 @@ fun MacTrackApp() {
                 val nutrient = backStackEntry.arguments?.getString("nutrient") ?: "sodium"
                 NutrientDetailScreen(nutrientKey = nutrient, onBack = { navController.popBackStack() })
             }
-            composable(Destination.AI.route) {
-                AiScreen(onOpenSettings = { navController.navigate("ai_settings") })
+            composable(
+                AI_ROUTE,
+                arguments = listOf(
+                    navArgument("photo") { type = NavType.BoolType; defaultValue = false },
+                    navArgument("hour") { type = NavType.IntType; defaultValue = -1 }
+                )
+            ) { entry ->
+                AiScreen(
+                    onOpenSettings = { navController.navigate("ai_settings") },
+                    launchPhotoOnEntry = aiEnabled && entry.arguments?.getBoolean("photo") == true,
+                    targetHour = entry.arguments?.getInt("hour")?.takeIf { it in 0..23 }
+                )
             }
             composable("ai_settings") {
                 AiSettingsScreen(onBack = { navController.popBackStack() })
@@ -284,7 +304,8 @@ fun MacTrackApp() {
                     onCreateFood = { navController.navigate("create_food") },
                     onCreateMeal = { navController.navigate("create_meal") },
                     onCreateRecipe = { navController.navigate("create_recipe") },
-                    onScanBarcode = { navController.navigate("scanner".atLogHour(hour)) }
+                    onScanBarcode = { navController.navigate("scanner".atLogHour(hour)) },
+                    onOpenAiPhoto = if (aiEnabled && picker.isBlank()) ({ openAiPhoto(hour) }) else null
                 )
             }
             composable(
