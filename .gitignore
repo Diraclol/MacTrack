@@ -14,3 +14,9 @@ local.properties
 *.keystore
 google-services.json
 .env
+
+# Noodle runtime state
+/.noodle/
+/.worktrees/
+/.audit/
+/AGENTS.md

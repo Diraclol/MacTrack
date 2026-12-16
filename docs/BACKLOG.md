@@ -22,13 +22,31 @@ Each needs a `Migration(N-1, N)`, a database version bump, and a device build so
 
 ### Follow-ups (no schema)
 
+- [~] **DEV-1: Bound manual Noodle execution.** The launch-preflight slice is implemented and
+      fixture-tested. The launcher blocks execution and reports stale state or missing worker
+      prerequisites. The first v0.1.5 run repeatedly launched empty
+      scheduler sessions. Completion also called the read-only backlog adapter with an unsupported
+      positional ID and exited. Keep the loop on hold until a bounded trial proves one selected
+      execute stage, review before integration, and no main-checkout or backlog changes. Use
+      [BACKLOG_WORKFLOW.md](BACKLOG_WORKFLOW.md) for supervised steps meanwhile.
 - [ ] **RESEARCH-2: Other barcode nutrition databases.** Open Food Facts stays primary (free, keyless,
       global, Canada-friendly). USDA FoodData Central "Branded" is a possible optional fallback when OFF
       misses a code (has GTIN/UPC + extra micronutrients, but needs a key and is US-centric).
       Nutritionix / Barcode Lookup / Edamam are commercial. No change needed now.
-- [ ] **UI-10: Instrumented tests.** Unit tests exist (calc engine, nutrient arithmetic, food mappers).
-      Remaining: instrumented Compose tests (day strip, swipe-to-delete, totals toggle) — needs the
-      emulator/device.
+- [x] **UI-10: Instrumented tests.** Five cases covering day-strip selection, totals modes,
+      swipe-to-reveal with confirmed deletion, replacing a two-decimal edit amount, and historical goals pass on
+      the isolated Android 16 emulator as of 2026-12-15. Both APK builds
+      pass, and all 53 current JVM tests are green. The test suite and Espresso 3.7.0 compatibility
+      fix are included in the verified UI checkpoint. Repeatable
+      checks are in [BACKLOG_WORKFLOW.md](BACKLOG_WORKFLOW.md).
+- [x] **UI-20: Edit-sheet first input.** Use the shared keypad's replacement flag so the first
+      digit replaces a prefilled amount, including two-decimal values such as `1.25`. Reproduced
+      and fixed on the emulator; the test checks both saved amount and scaled calories. Verified
+      with all five Food Log tests and 53 JVM tests in the verified UI checkpoint.
+- [x] **UI-21: Historical Food Log goals.** The selected day now reads the latest goal created before
+      the next local day's start. Changing days refreshes the goal. The emulator regression verifies
+      that a new goal at midnight applies to its own day and not the preceding day. Query-only fix,
+      no schema change. All five Food Log tests and 53 JVM tests pass in the verified UI checkpoint.
 - [ ] **I18N-1: French localisation (fr-CA).** A large, incremental job and a **later feature branch**,
       after the public release. No i18n infrastructure exists yet (~300-400 hardcoded strings across 24
       screens). Planned mechanism: a Compose-level locale switch stored in `ThemeRepository` (no new
