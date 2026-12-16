@@ -20,6 +20,7 @@ import com.dirac.mactrack.data.entity.Recipe
 import com.dirac.mactrack.data.food.asFoodItem
 import com.dirac.mactrack.data.food.cnfFoodDetail
 import com.dirac.mactrack.data.food.foodItemDetail
+import com.dirac.mactrack.data.food.Nutrients
 import com.dirac.mactrack.data.food.PortionUnit
 import com.dirac.mactrack.data.off.OffProduct
 import com.dirac.mactrack.data.off.OpenFoodFactsRepository
@@ -50,7 +51,11 @@ import kotlinx.coroutines.withContext
 import java.time.LocalDate
 import java.time.LocalTime
 
-internal data class SearchDayCalories(val date: LocalDate, val logged: Double, val goal: Double?)
+internal data class SearchDayNutrition(
+    val date: LocalDate,
+    val loggedCalories: Double,
+    val remaining: Nutrients?
+)
 
 class UnifiedSearchViewModel(
     private val foodRepository: FoodRepository,
@@ -108,15 +113,23 @@ class UnifiedSearchViewModel(
     val selectedDate = logDateStore.date
 
     @OptIn(ExperimentalCoroutinesApi::class)
-    internal val dayCalories: StateFlow<SearchDayCalories?> = selectedDate.flatMapLatest { date ->
+    internal val dayNutrition: StateFlow<SearchDayNutrition?> = selectedDate.flatMapLatest { date ->
         combine(
             mealEntryRepository.getDailyTotals(date.toString(), date.plusDays(1).toString()),
             goalRepository.getGoalForDate(date)
         ) { totals, goal ->
-            SearchDayCalories(
+            val logged = totals.firstOrNull()
+            SearchDayNutrition(
                 date = date,
-                logged = totals.firstOrNull()?.calories ?: 0.0,
-                goal = goal?.calorieGoal?.takeIf { it > 0 }
+                loggedCalories = logged?.calories ?: 0.0,
+                remaining = goal?.takeIf { it.calorieGoal > 0 }?.let {
+                    Nutrients.ZERO.copy(
+                        kcal = it.calorieGoal - (logged?.calories ?: 0.0),
+                        protein = it.proteinGoalG - (logged?.proteinG ?: 0.0),
+                        carb = it.carbGoalG - (logged?.carbG ?: 0.0),
+                        fat = it.fatGoalG - (logged?.fatG ?: 0.0)
+                    )
+                }
             )
         }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)

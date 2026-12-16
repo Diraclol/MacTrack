@@ -119,6 +119,11 @@ fun UnifiedSearchScreen(
     // "Log" action for "Done". `picker` is "meal" or "recipe" (blank = normal log-to-today mode).
     val isPicker = picker.isNotBlank()
     val tabs = if (isPicker) listOf("All", "Foods") else TABS
+    val nutrition = if (isPicker) null else {
+        val date by viewModel.selectedDate.collectAsState()
+        val dayNutrition by viewModel.dayNutrition.collectAsState()
+        dayNutrition?.takeIf { it.date == date }
+    }
 
     var tab by remember { mutableStateOf(0) }
     var showDiscardDialog by remember { mutableStateOf(false) }
@@ -157,19 +162,15 @@ fun UnifiedSearchScreen(
                     style = MaterialTheme.typography.titleLarge,
                     modifier = Modifier.semantics { heading() }
                 )
-                if (!isPicker) {
-                    val date by viewModel.selectedDate.collectAsState()
-                    val dayCalories by viewModel.dayCalories.collectAsState()
-                    dayCalories?.takeIf { it.date == date }?.let { calories ->
-                        val remaining = calories.goal?.minus(calories.logged)
-                        val label = when {
-                            remaining == null -> "${calories.logged.roundToInt()} kcal logged"
-                            remaining < 0 -> "${(-remaining).roundToInt()} kcal over"
-                            else -> "${remaining.roundToInt()} kcal left"
-                        }
-                        Text(label, style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant)
+                if (nutrition != null) {
+                    val remaining = nutrition.remaining?.kcal
+                    val label = when {
+                        remaining == null -> "${nutrition.loggedCalories.roundToInt()} kcal logged"
+                        remaining < 0 -> "${(-remaining).roundToInt()} kcal over"
+                        else -> "${remaining.roundToInt()} kcal left"
                     }
+                    Text(label, style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
             if (isPicker) {
@@ -289,6 +290,8 @@ fun UnifiedSearchScreen(
     if (showQueue && !isPicker) {
         QueuedFoodsSheet(
             items = cartItems,
+            remaining = nutrition?.remaining,
+            hasDayNutrition = nutrition != null,
             canLog = canLog,
             logging = loggingCart,
             onDismiss = { if (!loggingCart) showQueue = false },
