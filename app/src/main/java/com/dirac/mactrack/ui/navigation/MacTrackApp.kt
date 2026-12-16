@@ -51,6 +51,12 @@ import com.dirac.mactrack.ui.feature.scanner.BarcodeScannerScreen
 import com.dirac.mactrack.ui.feature.about.AboutScreen
 import com.dirac.mactrack.ui.feature.streak.FoodLogCalendarScreen
 
+private const val FOOD_DETAIL_ROUTE = "food_detail/{source}/{id}?hour={hour}"
+private const val SCANNER_ROUTE = "scanner?hour={hour}"
+
+private fun String.atLogHour(hour: Int?) = if (hour == null) this else "$this?hour=$hour"
+
+
 @Composable
 fun MacTrackApp() {
     val navController = rememberNavController()
@@ -134,6 +140,7 @@ fun MacTrackApp() {
             composable(Destination.FOOD_LOG.route) {
                 TodayScreen(
                     onOpenSearch = { navController.navigate("food_search") },
+                    onOpenSearchAtHour = { hour -> navController.navigate("food_search".atLogHour(hour)) },
                     onOpenEntry = { entryId -> navController.navigate("food_detail/entry/$entryId") },
                     onOpenNutrient = { key -> navController.navigate("nutrient_detail/$key") },
                     onScanBarcode = { navController.navigate("scanner") }
@@ -259,29 +266,38 @@ fun MacTrackApp() {
                 )
             }
             composable(
-                "food_search?picker={picker}",
-                arguments = listOf(navArgument("picker") { type = NavType.StringType; defaultValue = "" })
+                "food_search?picker={picker}&hour={hour}",
+                arguments = listOf(
+                    navArgument("picker") { type = NavType.StringType; defaultValue = "" },
+                    navArgument("hour") { type = NavType.IntType; defaultValue = -1 }
+                )
             ) { backStackEntry ->
                 val picker = backStackEntry.arguments?.getString("picker") ?: ""
+                val hour = backStackEntry.arguments?.getInt("hour")?.takeIf { it in 0..23 }
                 UnifiedSearchScreen(
-                    onOpenFood = { source, id -> navController.navigate("food_detail/$source/$id") },
+                    onOpenFood = { source, id -> navController.navigate("food_detail/$source/$id".atLogHour(hour)) },
                     onLoggedCart = { navController.popBackStack() },
                     onBack = { navController.popBackStack() },
                     picker = picker,
+                    targetHour = hour,
                     onDonePicking = { navController.popBackStack() },
                     onCreateFood = { navController.navigate("create_food") },
                     onCreateMeal = { navController.navigate("create_meal") },
                     onCreateRecipe = { navController.navigate("create_recipe") },
-                    onScanBarcode = { navController.navigate("scanner") }
+                    onScanBarcode = { navController.navigate("scanner".atLogHour(hour)) }
                 )
             }
-            composable("scanner") {
+            composable(
+                SCANNER_ROUTE,
+                arguments = listOf(navArgument("hour") { type = NavType.IntType; defaultValue = -1 })
+            ) { backStackEntry ->
+                val hour = backStackEntry.arguments?.getInt("hour")?.takeIf { it in 0..23 }
                 BarcodeScannerScreen(
                     onBack = { navController.popBackStack() },
                     onResult = { code ->
                         // Reuse the manual barcode path: look the code up in Open Food Facts.
-                        navController.navigate("food_detail/branded/$code") {
-                            popUpTo("scanner") { inclusive = true }
+                        navController.navigate("food_detail/branded/$code".atLogHour(hour)) {
+                            popUpTo(SCANNER_ROUTE) { inclusive = true }
                         }
                     }
                 )
@@ -298,17 +314,20 @@ fun MacTrackApp() {
                 )
             }
             composable(
-                "food_detail/{source}/{id}",
+                FOOD_DETAIL_ROUTE,
                 arguments = listOf(
                     navArgument("source") { type = NavType.StringType },
-                    navArgument("id") { type = NavType.StringType }
+                    navArgument("id") { type = NavType.StringType },
+                    navArgument("hour") { type = NavType.IntType; defaultValue = -1 }
                 )
             ) { backStackEntry ->
                 val source = backStackEntry.arguments?.getString("source") ?: ""
                 val id = backStackEntry.arguments?.getString("id") ?: ""
+                val hour = backStackEntry.arguments?.getInt("hour")?.takeIf { it in 0..23 }
                 FoodDetailScreen(
                     source = source,
                     id = id,
+                    targetHour = hour,
                     onLogged = {
                         navController.navigate(Destination.FOOD_LOG.route) {
                             popUpTo(navController.graph.startDestinationId)
@@ -319,13 +338,13 @@ fun MacTrackApp() {
                     onBack = { navController.popBackStack() },
                     // Barcode not found in OFF: drop this detail screen and either rescan or create a food.
                     onScanAgain = {
-                        navController.navigate("scanner") {
-                            popUpTo("food_detail/{source}/{id}") { inclusive = true }
+                        navController.navigate("scanner".atLogHour(hour)) {
+                            popUpTo(FOOD_DETAIL_ROUTE) { inclusive = true }
                         }
                     },
                     onCreateFoodWithBarcode = { code ->
                         navController.navigate("create_food?barcode=$code") {
-                            popUpTo("food_detail/{source}/{id}") { inclusive = true }
+                            popUpTo(FOOD_DETAIL_ROUTE) { inclusive = true }
                         }
                     },
                     onEditFood = { foodId -> navController.navigate("edit_food/$foodId") }

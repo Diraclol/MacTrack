@@ -73,6 +73,7 @@ fun FoodDetailScreen(
     onScanAgain: () -> Unit = {},
     onCreateFoodWithBarcode: (String) -> Unit = {},
     onEditFood: (String) -> Unit = {},
+    targetHour: Int? = null,
     modifier: Modifier = Modifier
 ) {
     val viewModel: FoodDetailViewModel = viewModel(factory = FoodDetailViewModel.Factory)
@@ -132,7 +133,7 @@ fun FoodDetailScreen(
 
     fun doLog() {
         val now = LocalTime.now()
-        viewModel.log(amt, unit, now.hour * 60 + now.minute, onLogged)
+        viewModel.log(amt, unit, targetHour?.times(60) ?: (now.hour * 60 + now.minute), onLogged)
     }
     fun doAdd() { viewModel.addToCart(amt, unit); onAdded() }
     fun doDone() { if (amt > 0.0) viewModel.updateEntry(amt, unit, onLogged) else onLogged() }

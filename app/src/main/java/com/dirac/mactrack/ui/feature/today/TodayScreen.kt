@@ -33,6 +33,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.LocalFireDepartment
 import androidx.compose.material.icons.filled.QrCodeScanner
 import androidx.compose.material.icons.filled.Search
@@ -63,6 +64,7 @@ import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
@@ -143,6 +145,7 @@ private fun hourLabel(hour: Int): String {
 @Composable
 fun TodayScreen(
     onOpenSearch: () -> Unit,
+    onOpenSearchAtHour: (Int) -> Unit,
     onOpenEntry: (String) -> Unit,
     onOpenNutrient: (String) -> Unit = {},
     onScanBarcode: () -> Unit = {},
@@ -155,6 +158,7 @@ fun TodayScreen(
     val selectedDate by viewModel.selectedDate.collectAsState()
     val nutrientOrder by themeViewModel.nutrientOrder.collectAsState()
     val favoriteUnits by themeViewModel.favoriteUnits.collectAsState()
+    val showEmptyHours by themeViewModel.showEmptyLogHours.collectAsState()
 
     val totalCal = remember(entries) { entries.sumOf { it.calories } }
     val totalP = remember(entries) { entries.sumOf { it.proteinG } }
@@ -166,6 +170,9 @@ fun TodayScreen(
     val totalCaffeine = remember(entries) { entries.sumOf { it.caffeineMg } }
 
     val byHour = remember(entries) { entries.groupBy { it.timeMinutes / 60 }.toSortedMap() }
+    val visibleHours = remember(byHour, showEmptyHours) {
+        if (showEmptyHours) (0..23).toSet() else byHour.keys
+    }
 
     var editing by remember { mutableStateOf<MealEntry?>(null) }
     val totalsPager = rememberPagerState(initialPage = themeViewModel.foodLogTotalsMode.value.ordinal) {
@@ -182,15 +189,14 @@ fun TodayScreen(
     // Root-space vertical center of each hour header, so a long-press-dragged food row can resolve
     // which hour block it was dropped into (see FoodCard's drag). Keyed by hour.
     val headerCenterY = remember { mutableStateMapOf<Int, Float>() }
-    LaunchedEffect(byHour.keys) {
-        headerCenterY.keys.toList().filter { it !in byHour }.forEach { headerCenterY.remove(it) }
+    LaunchedEffect(visibleHours) {
+        headerCenterY.keys.toList().filter { it !in visibleHours }.forEach { headerCenterY.remove(it) }
     }
     // Given a dragged row's center Y (root coords), the hour block it falls in: the block whose header
     // sits just above it; above every header falls to the earliest block.
     val resolveHourAt: (Float) -> Int? = resolve@{ y ->
-        if (headerCenterY.isEmpty()) return@resolve null
-        val ator = headerCenterY.entries.filter { it.value <= y }
-        (ator.maxByOrNull { it.value } ?: headerCenterY.entries.minByOrNull { it.value })?.key
+        val headers = headerCenterY.entries.filter { it.key in visibleHours }
+        (headers.filter { it.value <= y }.maxByOrNull { it.value } ?: headers.minByOrNull { it.value })?.key
     }
 
     Column(modifier = modifier.fillMaxSize().padding(Spacing.lg)) {
@@ -260,6 +266,9 @@ fun TodayScreen(
                         ) { Text(mode.label) }
                     }
                     TrackerChip(showNutrients, onClick = { showNutrients = !showNutrients }) { Text("Nutrients") }
+                    TrackerChip(showEmptyHours, onClick = { themeViewModel.setShowEmptyLogHours(!showEmptyHours) }) {
+                        Text("Show empty hours")
+                    }
                 }
             }
             if (showNutrients) item {
@@ -282,7 +291,8 @@ fun TodayScreen(
                     )
                 }
             }
-            byHour.forEach { (hour, hourEntries) ->
+            visibleHours.forEach { hour ->
+                val hourEntries = byHour[hour].orEmpty()
                 val hourCal = hourEntries.sumOf { it.calories }
                 val hourP = hourEntries.sumOf { it.proteinG }
                 val hourC = hourEntries.sumOf { it.carbG }
@@ -302,11 +312,22 @@ fun TodayScreen(
                                 style = MaterialTheme.typography.labelMedium
                             )
                         }
-                        Row(horizontalArrangement = Arrangement.spacedBy(Spacing.small), verticalAlignment = Alignment.CenterVertically) {
-                            MacroPill("${hourP.roundToInt()}P", ProteinColor)
-                            MacroPill("${hourC.roundToInt()}C", CarbColor)
-                            MacroPill("${hourF.roundToInt()}F", FatColor)
-                            MacroPill("${hourCal.roundToInt()}", CalorieColor, Icons.Filled.LocalFireDepartment)
+                        Box(Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) {
+                            if (hourEntries.isNotEmpty()) {
+                                Row(
+                                    modifier = Modifier.horizontalScroll(rememberScrollState()),
+                                    horizontalArrangement = Arrangement.spacedBy(Spacing.small),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    MacroPill("${hourP.roundToInt()}P", ProteinColor)
+                                    MacroPill("${hourC.roundToInt()}C", CarbColor)
+                                    MacroPill("${hourF.roundToInt()}F", FatColor)
+                                    MacroPill("${hourCal.roundToInt()}", CalorieColor, Icons.Filled.LocalFireDepartment)
+                                }
+                            }
+                        }
+                        IconButton(onClick = { onOpenSearchAtHour(hour) }) {
+                            Icon(Icons.Filled.Add, contentDescription = "Add food at ${hourLabel(hour)}")
                         }
                     }
                 }
@@ -316,7 +337,7 @@ fun TodayScreen(
                         onClick = { editing = entry },
                         onDelete = { viewModel.deleteEntry(entry) },
                         onMove = { targetHour -> viewModel.moveEntryToHour(entry, targetHour) },
-                        otherHours = byHour.keys - hour,
+                        otherHours = visibleHours - hour,
                         resolveHourAt = resolveHourAt
                     )
                 }
@@ -736,6 +757,7 @@ private fun FoodCard(
     otherHours: Set<Int>,
     resolveHourAt: (Float) -> Int?
 ) {
+    val currentResolveHourAt by rememberUpdatedState(resolveHourAt)
     val revealPx = with(LocalDensity.current) { 76.dp.toPx() }
     val offsetX = remember(entry.id) { Animatable(0f) }
     val dragY = remember(entry.id) { Animatable(0f) }
@@ -789,7 +811,7 @@ private fun FoodCard(
                         },
                         onDragEnd = {
                             val centerY = rowTopY + rowH / 2f + dragY.value
-                            val target = resolveHourAt(centerY)
+                            val target = currentResolveHourAt(centerY)
                             dragging = false
                             scope.launch { dragY.animateTo(0f) }
                             if (target != null) onMove(target)

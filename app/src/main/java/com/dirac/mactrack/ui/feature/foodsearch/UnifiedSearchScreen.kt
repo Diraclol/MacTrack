@@ -86,6 +86,7 @@ fun UnifiedSearchScreen(
     onLoggedCart: () -> Unit,
     onBack: () -> Unit,
     picker: String = "",
+    targetHour: Int? = null,
     onDonePicking: () -> Unit = {},
     onCreateFood: () -> Unit = {},
     onCreateMeal: () -> Unit = {},
@@ -122,7 +123,7 @@ fun UnifiedSearchScreen(
     var showQueue by remember { mutableStateOf(false) }
     var showLogError by remember { mutableStateOf(false) }
     val canLog = cartCount > 0 && pendingAdds == 0 && !loggingCart
-    fun logQueue() = viewModel.logCart(onLoggedCart) { showLogError = true }
+    fun logQueue() = viewModel.logCart(targetHour, onLoggedCart) { showLogError = true }
 
     // back returns to the Create screen in picker mode; otherwise it guards a non-empty cart.
     fun attemptBack() {
@@ -183,7 +184,7 @@ fun UnifiedSearchScreen(
                 1 -> FoodsTab(savedFoods, onOpenFood, viewModel, isPicker)
                 2 -> MealsTab(query, templates, viewModel)
                 3 -> RecipesTab(query, recipes, onOpenFood)
-                else -> QuickAddTab(viewModel, onLoggedCart)
+                else -> QuickAddTab(viewModel, targetHour, onLoggedCart)
             }
         }
 
@@ -513,7 +514,7 @@ private fun RecipesTab(
 }
 
 @Composable
-private fun QuickAddTab(viewModel: UnifiedSearchViewModel, onDone: () -> Unit) {
+private fun QuickAddTab(viewModel: UnifiedSearchViewModel, targetHour: Int?, onDone: () -> Unit) {
     var name by remember { mutableStateOf("") }
     var calories by remember { mutableStateOf("") }
     var protein by remember { mutableStateOf("") }
@@ -531,7 +532,7 @@ private fun QuickAddTab(viewModel: UnifiedSearchViewModel, onDone: () -> Unit) {
     ) {
         Text("Quick add", style = MaterialTheme.typography.titleMedium)
         Text(
-            "A one-off entry logged straight to today. Not saved as a reusable food.",
+            "A one-off entry for the selected day. Not saved as a reusable food.",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
@@ -551,11 +552,11 @@ private fun QuickAddTab(viewModel: UnifiedSearchViewModel, onDone: () -> Unit) {
         Button(
             onClick = {
                 val cal = calories.toDoubleOrNull() ?: macroKcal
-                viewModel.quickAdd(name, cal, p, c, f, onDone)
+                viewModel.quickAdd(name, cal, p, c, f, targetHour, onDone)
             },
             modifier = Modifier.fillMaxWidth()
         ) {
-            Text("Add to today's log")
+            Text("Add to food log")
         }
     }
 }

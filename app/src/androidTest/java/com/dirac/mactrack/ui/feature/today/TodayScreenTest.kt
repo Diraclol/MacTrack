@@ -20,6 +20,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeLeft
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -66,11 +67,13 @@ class TodayScreenTest {
             super.getSharedPreferences("today_screen_test_$name", mode)
     }
     private var scenario: ActivityScenario<ComponentActivity>? = null
+    private var requestedHour: Int? = null
 
     @Before
     fun launchFoodLog() {
         val themeRepository = ThemeRepository(settingsContext).apply {
             setFoodLogTotalsMode(FoodLogTotalsMode.Remaining)
+            setShowEmptyLogHours(false)
         }
         val dateStore = LogDateStore().apply { set(startDate) }
         database = Room.inMemoryDatabaseBuilder(
@@ -104,7 +107,11 @@ class TodayScreenTest {
                         )
                     }
                     MacTrackTheme {
-                        TodayScreen(onOpenSearch = {}, onOpenEntry = {})
+                        TodayScreen(
+                            onOpenSearch = {},
+                            onOpenSearchAtHour = { requestedHour = it },
+                            onOpenEntry = {}
+                        )
                     }
                 }
             }
@@ -132,6 +139,24 @@ class TodayScreenTest {
         compose.onNode(hasClickAction() and hasText(targetDate.dayOfMonth.toString())).assertIsSelected()
         compose.onNodeWithText(targetHeader).assertIsDisplayed()
         compose.onNodeWithText(startHeader).assertDoesNotExist()
+    }
+
+    @Test
+    fun addButtonsUseTheirHourAndEmptyHoursCanBeShown() {
+        val emptyHourAdd = compose.onNodeWithContentDescription("Add food at 12 AM")
+        emptyHourAdd.assertDoesNotExist()
+        compose.waitUntil(timeoutMillis = 10_000) {
+            compose.onAllNodesWithText("8 AM").fetchSemanticsNodes().isNotEmpty()
+        }
+        compose.onNodeWithContentDescription("Add food at 8 AM").performClick()
+        compose.runOnIdle { assertEquals(8, requestedHour) }
+
+        val emptyHoursChip = compose.onNodeWithText("Show empty hours")
+        emptyHoursChip.performScrollTo().performClick()
+        emptyHourAdd.assertIsDisplayed().performClick()
+        compose.runOnIdle { assertEquals(0, requestedHour) }
+        emptyHoursChip.performClick()
+        emptyHourAdd.assertDoesNotExist()
     }
 
     @Test

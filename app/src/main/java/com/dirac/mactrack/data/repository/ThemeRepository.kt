@@ -39,6 +39,14 @@ class ThemeRepository(context: Context) {
     private val _nutrientOrder = MutableStateFlow(loadNutrientOrder())
     val nutrientOrder: StateFlow<List<String>> = _nutrientOrder.asStateFlow()
 
+    private val _showEmptyLogHours = MutableStateFlow(prefs.getBoolean("show_empty_log_hours", false))
+    val showEmptyLogHours: StateFlow<Boolean> = _showEmptyLogHours.asStateFlow()
+
+    fun setShowEmptyLogHours(show: Boolean) {
+        prefs.edit().putBoolean("show_empty_log_hours", show).apply()
+        _showEmptyLogHours.value = show
+    }
+
     private val _foodLogTotalsMode = MutableStateFlow(
         FoodLogTotalsMode.entries.firstOrNull { it.name == prefs.getString("food_log_totals_mode", null) }
             ?: FoodLogTotalsMode.Remaining
