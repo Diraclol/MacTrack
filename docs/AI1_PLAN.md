@@ -45,3 +45,27 @@ for unlabelled food photography.
 - Try a real weighed food photo with a configured model; compare with its known label/recipe and
   retain estimate/uncertainty wording. Automated fixture tests do not establish nutrition accuracy.
 - Review the new menu controls on Pixel with a real menu attachment.
+
+## Real-food validation input
+
+`AiRecipeLiveTest#liveRealWeighedFoodValidation` accepts a real photo via `ai1PhotoFile` and
+a separate reference JSON via `ai1ReferenceFile`, both basenames of files in the isolated
+emulator app's private cache. The existing temporary-key argument is also required. The photo
+passes through the production image encoder and weight field. Seeded foods/logs/goals are cleared
+from the in-memory test database; reference numbers are withheld from the model.
+
+The reference describes nutrition for the entire weighed portion, rather than per 100 g:
+
+```json
+{
+  "weightGrams": 150,
+  "source": "Actual package label or measured recipe",
+  "portionNutrition": {"calories": 200, "protein": 20, "carbs": 15, "fat": 7}
+}
+```
+
+These numbers are schema examples, not a food benchmark. The test records the raw reply, parsed
+estimate, reference, and signed/absolute/relative differences under the `AI1Validation` log tag
+and in the private cache result file. Zero reference nutrients have no relative-error
+percentage. A passing request/UI check does not automatically declare nutrition accuracy; review
+the actual comparison and uncertainty wording before closing AI-1. No real-food trial has run yet.

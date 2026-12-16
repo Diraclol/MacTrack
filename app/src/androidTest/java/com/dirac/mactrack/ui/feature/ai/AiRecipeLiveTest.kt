@@ -6,6 +6,8 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
 import android.util.Base64
+import android.net.Uri
+import android.util.Log
 import java.io.ByteArrayOutputStream
 import android.content.ContextWrapper
 import android.content.SharedPreferences
@@ -29,6 +31,8 @@ import com.dirac.mactrack.data.ai.AssistantToolRunner
 import com.dirac.mactrack.data.ai.AiToolCall
 import com.dirac.mactrack.data.ai.AiClient
 import com.dirac.mactrack.data.ai.AiSettingsStore
+import com.dirac.mactrack.data.ai.ImageEncoder
+import com.dirac.mactrack.data.ai.MacroParser
 import com.dirac.mactrack.data.ai.recipe.IngredientResolver
 import com.dirac.mactrack.data.ai.recipe.RecipeMealBuilder
 import com.dirac.mactrack.data.cnf.CnfRepository
@@ -52,6 +56,8 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.io.File
+import org.json.JSONObject
+import kotlin.math.abs
 
 // Opt-in: provide ai4LiveKeyFile pointing to a temporary file inside the target app cache.
 // Uses real Gemini calls; normal test runs skip this class. Never embed a key in test arguments.
@@ -154,6 +160,65 @@ class AiRecipeLiveTest {
 
     @Test fun liveMenuCuttingAdvice() = verifyMenuAdvice("Cutting")
     @Test fun liveMenuBulkingAdvice() = verifyMenuAdvice("Bulking")
+
+    // Opt-in diagnostic: photo and reference are private cache files supplied separately.
+    // Reference nutrition is never included in the model request.
+    @Test fun liveRealWeighedFoodValidation() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        fun inputFile(argument: String): File {
+            val name = InstrumentationRegistry.getArguments().getString(argument)
+            assumeTrue("Real-food validation requires $argument", name != null)
+            return File(context.cacheDir, name!!).canonicalFile.also {
+                require(it.parentFile == context.cacheDir.canonicalFile && it.isFile)
+            }
+        }
+        val photoFile = inputFile("ai1PhotoFile")
+        val reference = JSONObject(inputFile("ai1ReferenceFile").readText())
+        val weight = reference.getDouble("weightGrams")
+        require(weight.isFinite() && weight > 0.0)
+        require(reference.getString("source").isNotBlank())
+        val expected = reference.getJSONObject("portionNutrition")
+        val keys = listOf("calories", "protein", "carbs", "fat")
+        keys.forEach { key ->
+            val value = expected.getDouble(key)
+            require(value.isFinite() && value >= 0.0)
+        }
+        require(expected.getDouble("calories") > 0.0)
+        // Remove controlled fixtures so the trial uses real CNF lookups, not seeded food values.
+        runBlocking { database.clearAllTables() }
+        val image = runBlocking {
+            ImageEncoder.toDataUrl(context.contentResolver, Uri.fromFile(photoFile))
+        }
+        requireNotNull(image) { "Could not decode the supplied real-food photo." }
+        compose.runOnIdle { vm.attachImage(image) }
+        compose.onNodeWithText("Food weight (g, optional)").performTextInput(weight.toString())
+        compose.onNodeWithContentDescription("Send").performClick()
+        compose.waitUntil(timeoutMillis = 120_000) {
+            vm.messages.value.any { it.role == "assistant" && it.text.isNotBlank() } && !vm.isStreaming.value
+        }
+        val reply = vm.messages.value.last()
+        assertFalse("Real-food request failed: ${reply.text}", reply.error)
+        val estimate = MacroParser.parse(reply.text)
+        val actual = JSONObject().put("calories", estimate.calories).put("protein", estimate.protein)
+            .put("carbs", estimate.carb).put("fat", estimate.fat)
+        val differences = JSONObject()
+        keys.forEach { key ->
+            val baseline = expected.getDouble(key)
+            val delta = actual.getDouble(key) - baseline
+            differences.put(key, JSONObject().put("signedDifference", delta)
+                .put("absoluteDifference", abs(delta))
+                .put("relativeError", if (baseline > 0.0) abs(delta) / baseline else JSONObject.NULL))
+        }
+        val report = JSONObject().put("model", settings.model.value).put("weightGrams", weight)
+            .put("source", reference.getString("source")).put("reference", expected)
+            .put("parsedEstimate", actual).put("differences", differences).put("reply", reply.text)
+        // Diagnostic output only: a passing transport/UI test is not an accuracy verdict.
+        Log.i("AI1Validation", report.toString())
+        File(context.cacheDir, "ai1-validation-result.json").writeText(report.toString(2))
+        assertTrue("The reply did not contain a reviewable macro estimate.", estimate.hasAny)
+        assertNull(reply.build)
+        runBlocking { assertTrue(database.mealEntryDao().getAllOnce().isEmpty()) }
+    }
 
     private fun verifyMenuAdvice(goal: String) {
         // Synthetic printed menu tests vision/OCR and advisory behavior; it is not a real-food estimate.
