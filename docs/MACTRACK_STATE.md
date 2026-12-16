@@ -44,9 +44,10 @@ DEV-1 is paused in the backlog. Its native v0.1.5 manual-gate candidate is prese
 UI assets and the full Windows candidate CLI were built, but the candidate remains
 uninstalled and has never had a live trial. No launcher or provider routing is active.
 
-- **AI-4 (ingredient list -> recipe/meal).** The deterministic core and the preview/save flow are
-  built; it still needs on-device testing with a real Gemini key. See
-  [AI4_PLAN.md](AI4_PLAN.md).
+- **AI-4 (ingredient list -> recipe/meal) is verified.** Two live Gemini 3.5 Flash-Lite
+  emulator UI tests pass for recipe/meal preview and confirmed saving. Six offline integration
+  tests cover parsing, totals, saved foods/CNF resolution and persistence. Non-finite quantities
+  are rejected. Neon remains quota-blocked for the tested project. See [AI4_PLAN.md](AI4_PLAN.md).
 - **UI-10 (automated tests).** Day-strip, totals-mode, and confirmed swipe-deletion coverage now passes
   on the emulator. The changes passed independent review and emulator verification.
 
@@ -56,10 +57,24 @@ PROF-1 implemented, 2026-12-16: onboarding requests an optional name; Profile di
 lets it be edited or cleared. The additive v8 -> v9 migration preserves existing profiles.
 Names survive goal reassessment and JSON backups; older backups without names remain supported.
 Debug/test APK builds, all 53 JVM tests, and six emulator tests pass (including the migration
-and backup regression). Visual review of the name field/dialog remains on device.
+and backup regression). Profile names were installed on the Pixel 8a and visually approved.
 
-Next: AI-4 needs a real Gemini-key device trial; REL-2 header branding needs an on-device design
-decision. Instrumented Food Log coverage is complete. Scheduled after the public
+PROF-3 implemented, 2026-12-16: onboarding starts with an account choice. Create an account
+shows a coming-soon dialog; continue without an account opens the existing local setup.
+The debug build and two isolated emulator interaction tests pass. Existing users skip onboarding.
+Emulator visual review approved; welcome screen now respects system-bar insets.
+
+REL-2 header branding is implemented in the shared heading for Dashboard, More, AI and onboarding,
+as requested. The existing mark keeps its built-in padding and uses the theme accent. Debug build
+passes; Pixel visual review is approved. Back-button headers are unchanged.
+
+UI-22 shared ring drawing and SEARCH-3 OFF request pacing are complete. All 57 JVM tests pass,
+including cancellation and separate search/product budgets. Barcode-source research (RESEARCH-2)
+keeps OFF primary and identifies USDA as an optional future candidate; no new provider is integrated.
+The combined checkpoint passes 57 JVM tests and 14 offline emulator tests, with no failures or
+skips; XML evidence is under `build/verification/checkpoint-20261216/results/`.
+Remaining open tracks are paused or planned after release. AI-4 is complete with
+the free Gemini 3.5 Flash-Lite model; Neon can be evaluated when project quota is available. Instrumented Food Log coverage is complete. Scheduled after the public
 release — accounts, roles, a shared food database, and cloud sync on Supabase
 ([SUPABASE_PLAN.md](SUPABASE_PLAN.md)). iOS (Compose Multiplatform) and French localisation are later
 feature branches.
@@ -80,8 +95,9 @@ never a stored total. The full rationale is in [ENGINEERING_SUMMARY.md](ENGINEER
 - **Edit-sheet first input is fixed (UI-20).** It now uses the same replacement flag as
   Add Food and the queue. The emulator regression covers replacing `1.25` with `2` and saving the
   correctly scaled calories. All five Food Log tests and 53 JVM tests pass.
-- **The ring composable is still duplicated** between the dashboard and the food-detail screen. The
-  macro colour palette has already been extracted to `ui/theme/MacroColors`; fold the ring in next.
+- **Repeated ring drawing is consolidated (UI-22).** Food Log, food detail and food editor share
+  `ui/common/NutrientRing`. The dashboard already uses other visuals; the previous duplication
+  note was stale. All five Food Log emulator tests pass after extraction.
 
 ## Gotchas that have cost time
 

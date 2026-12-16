@@ -125,9 +125,12 @@ Supabase gives the pipes (auth, RLS, REST/Realtime); the Room↔Postgres reconci
     delete+insert.
   - `food_items` has no `updated_at` at all — it must get one (see §6) or its edits can't win LWW.
 
-## 6. Room migration 8 -> 9 (add the sync columns)
+## 6. Room migration 9 -> 10 (add the sync columns)
 
-One additive migration, following the project's migration discipline (add `Migration(8,9)`, register
+Profile names use schema v9 (PROF-1). Sync must start from the current schema; if another
+local migration lands first, advance this planned pair accordingly.
+
+One additive migration, following the project's migration discipline (add `Migration(9,10)`, register
 it, rebuild so the exported schema JSON is regenerated and committed, matching `@ColumnInfo` defaults on
 both sides, never destructive):
 
@@ -191,7 +194,7 @@ behind a server-side proxy (an Edge Function), never in the client; HTTPS only; 
   distinct milestone (and resume showcase). So this whole plan is parked until the local app has
   shipped publicly — it stays off the release critical path. Do NOT start building it before then.
 - **Deletes: the `sync_tombstones` table** (not per-table soft-delete columns) — keeps existing
-  reads/queries unchanged. So migration 8->9 adds only `updated_at` to the seven tables, plus the new
+  reads/queries unchanged. So migration 9->10 adds only `updated_at` to the seven tables, plus the new
   `sync_tombstones` table; no per-table `deleted` flag.
 - **Sync cadence: periodic + on-app-open + after-write.** No Realtime at first (can add later if live
   multi-device is wanted).

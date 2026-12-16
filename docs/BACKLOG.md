@@ -33,10 +33,17 @@ Each needs a `Migration(N-1, N)`, a database version bump, and a device build so
       exercised in a live trial. Before adopting an orchestrator, prove one selected execute
       stage, review before integration, no automatic backlog changes, and safe restart behavior.
       Re-select the runtime and model during that work; no local provider is configured now.
-- [ ] **RESEARCH-2: Other barcode nutrition databases.** Open Food Facts stays primary (free, keyless,
-      global, Canada-friendly). USDA FoodData Central "Branded" is a possible optional fallback when OFF
-      misses a code (has GTIN/UPC + extra micronutrients, but needs a key and is US-centric).
-      Nutritionix / Barcode Lookup / Edamam are commercial. No change needed now.
+- [x] **RESEARCH-2: Other barcode nutrition databases.** Rechecked official provider docs,
+      2026-12-16. Keep OFF primary; USDA is the optional candidate if real missing-code coverage
+      justifies key/configuration work. Commercial providers have credential/caching tradeoffs.
+      Findings and follow-up in [BARCODE_SOURCES.md](BARCODE_SOURCES.md).
+- [x] **SEARCH-3: Pace Open Food Facts requests.** Shared repository spaces search requests
+      by 6.1 seconds and product reads by 4.1 seconds using separate cancellable queues. First
+      requests are immediate; cancelled waiters consume no future slot. Local search stays immediate.
+      Debug build and all 57 JVM tests pass, including four pacing regressions, 2026-12-16.
+- [x] **UI-22: Share nutrient-ring drawing.** Food Log, food detail and food editor now use
+      one drawing component, preserving dimensions, colours, labels and stroke widths. Debug build
+      and all five Food Log emulator tests pass, 2026-12-16.
 - [x] **UI-10: Instrumented tests.** Five cases covering day-strip selection, totals modes,
       swipe-to-reveal with confirmed deletion, replacing a two-decimal edit amount, and historical goals pass on
       the isolated Android 16 emulator as of 2026-12-15. Both APK builds
@@ -66,7 +73,7 @@ scheduled after the public release.
 
 - [ ] **ACCT-1: Auth + accounts.** Google + email/password sign-in; three roles (admin / Btester /
       regular) enforced server-side via a JWT claim + RLS; no admin credential in the repo. Full design
-      — schema, RLS, optional-auth, last-write-wins + tombstone sync, Room migration 8->9, and a phased
+      — schema, RLS, optional-auth, last-write-wins + tombstone sync, Room migration 9->10, and a phased
       rollout — is in [SUPABASE_PLAN.md](SUPABASE_PLAN.md). Parked post-release.
 - [ ] **ACCT-2: Shared food database.** A moderated `shared_foods` table Btesters can grow, with
       server-side validation and rate-limiting so it can't be poisoned. SUPABASE_PLAN §2b/§3; Phase 4.
@@ -77,22 +84,27 @@ scheduled after the public release.
 - [ ] **AI-3: Real tool / function-calling.** Give the model actual lookups (the CNF asset + Open Food
       Facts) and the user's own context (goals, remaining macros), instead of prompt guidance. Gated on
       structured-output / tool-call support on the endpoint; larger than the current prompt approach.
-- [~] **AI-4: Ingredient list -> recipe/meal.** IN PROGRESS. The model returns structured JSON; the app
-      resolves each ingredient deterministically (saved food -> CNF -> Open Food Facts) and saves a new
-      Recipe or MealTemplate. The deterministic core and the preview/save flow are built; **still needs
-      on-device testing with a Gemini key**. Design in [AI4_PLAN.md](AI4_PLAN.md).
+- [x] **AI-4: Ingredient list -> recipe/meal.** Verified 2026-12-16. Real Gemini
+      `gemini-3.5-flash-lite` streaming calls pass two emulator UI tests: recipe and meal previews,
+      correct totals, nothing saved before confirmation, and correct Kitchen rows after Save.
+      Six offline integration tests cover parsing, saved foods, bundled CNF resolution, skipped
+      ingredients and persistence; non-finite quantities are rejected. Neon remains quota-blocked
+      for the tested project, independently of feature completion. See [AI4_PLAN.md](AI4_PLAN.md)
+      and [GEMINI_MODELS.md](GEMINI_MODELS.md).
 
 ### Profile front-door
 
-- [ ] **PROF-3: Onboarding account choice.** First onboarding screen offers "Create an account" vs
-      "Continue without an account" (the current flow). Real sign-up is ACCT-1; until then it shows as
-      coming-soon.
+- [x] **PROF-3: Onboarding account choice.** Welcome screen offers "Create an account" and
+      "Continue without an account". Account creation explains that accounts are coming soon and
+      offers the local setup path. Back from the first setup step returns to the welcome screen.
+      Debug build and two isolated emulator interaction tests pass, 2026-12-16. Real sign-up remains ACCT-1.
 
 ### Release prep
 
-- [~] **REL-2: Branding.** The launcher icon (adaptive), the splash screen, and an in-app mark on the
-      About screen are shipped. Remaining: placing a small mark in the per-screen headers (a taste call
-      to make on device). An iOS icon set is N/A until an iOS target exists.
+- [x] **REL-2: Branding.** Launcher icon, splash and About mark are shipped. Per the user’s
+      2026-12-16 placement choice, the existing mark now appears beside Dashboard, More, AI and
+      onboarding headings, tinted with the theme accent. Back-button headers stay unchanged.
+      Debug build passes; Pixel visual review approved by the user, 2026-12-16. iOS icons remain N/A.
 
 ## Parked
 

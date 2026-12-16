@@ -16,7 +16,7 @@
 | **AI assistant** | SHIPPED — an opt-in chat tab (BYO-key, OpenAI-compatible, default Gemini): text + food-photo (vision) → macro estimate → review → log. Key encrypted in the Keystore. `data/ai/`, `ui/feature/ai/`. |
 | **Accounts / roles / shared DB** | Not built (scheduled last). Backend decided: **Supabase** (Neon and Convex both evaluated and rejected; see BACKEND_RESEARCH.md). |
 | **Barcode scanning** | Manual entry + **on-device camera scan** (CameraX 1.6.2 + bundled ML Kit `barcode-scanning:17.3.0`, offline, no key). `ui/feature/scanner/`. |
-| **Next up** | PROF-1 profile names implemented; see MACTRACK_STATE for verification. AI-4 still needs a real Gemini-key trial; accounts stay post-release. |
+| **Next up** | PROF-1, PROF-3, AI-4 and REL-2 verified. Shared nutrient-ring drawing and OFF request pacing are complete; see MACTRACK_STATE. Accounts stay post-release. |
 
 **Build gate:** schema changes can't be finished from the editor — they need a device build so KSP regenerates `app/schemas/.../N.json`. Do them one migration at a time. (All of SCHEMA-1..6 shipped; DB is at v9.)
 
@@ -78,14 +78,15 @@ adb logcat                          # device logs
 | [MainActivity.kt](../app/src/main/java/com/dirac/mactrack/MainActivity.kt) | Single activity; sets Compose content + theme |
 | `ui/navigation/` | `MacTrackApp.kt` — the one `NavHost`, floating bottom nav, all route wiring |
 | `ui/feature/` | One package per screen: `today`, `dashboard`, `foodsearch`, `food`, `library`, `meals`, `recipes`, `goals`, `profile`, `more`, `onboarding` — each a Composable + its ViewModel |
-| `ui/common/` | Shared UI + helpers — `BackBar`, the stateless `NumberPad`, `EmptyHint`/`CreateMenuItem`, `NutrientTargets`, and the `oneDecimal` formatter |
+| `ui/common/` | Shared UI + helpers — `NutrientRing`, `BackBar`, the stateless `NumberPad`, `EmptyHint`/`CreateMenuItem`, `NutrientTargets`, and the `oneDecimal` formatter |
 | `ui/theme/` | `Color`/`Theme`/`Type`, the shared `MacroColors` palette, `StartScreen`, `ThemeViewModel` ← `ThemeRepository` (prefs) |
 | `data/entity/` | Room `@Entity`: `FoodItem`, `Goal`, `MealEntry`, `MealTemplate`(+`MealTemplateItem`), `UserProfile`, `WeightEntry` |
 | `data/dao/` | Room DAOs — all queries return `Flow` |
 | `data/repository/` | Repositories wrapping DAOs; expose `Flow`s |
 | `data/food/` | `FoodModels.kt` — `Nutrients`/`PortionUnit`/`FoodDetail` + mappers `cnfFoodDetail`/`foodItemDetail`/`mealEntryDetail`/`stagePortion`. New source = new mapper, not a new screen |
 | `data/cnf/` | Canadian Nutrient File — opens `cnf.db` outside Room; parameterized `LIKE` search |
-| `data/off/` | Open Food Facts barcode lookup (network; code filtered to digits) |
+| `data/off/` | Open Food Facts name/barcode lookup; shared cancellable pacing, separate search/product budgets |
+| `data/network/` | Pure coroutine request pacing with monotonic time and cancellation-safe admission |
 | `data/cart/` | In-memory `Cart` — never persisted |
 | `data/session/` | `LogDateStore` — selected/log date as a shared `StateFlow` |
 | `domain/calc/` | Pure calc engine (BMR/TDEE/macros) + `ActivityLevel`/`FatLevel`/`ProteinLevel`/`Sex`/`GoalType`. No Android deps, unit-tested |
