@@ -98,8 +98,10 @@ The MIT licence below applies to MacTrack's own source code, not to these third-
 The AI assistant is off by default and requires **your own** Google AI Studio (Gemini) API key, which
 is free to create. You enter it in the app's AI settings; it is stored **encrypted on-device** (Android
 Keystore) and is **never embedded in the app or committed to this repository**. Without a key, the app
-is fully functional apart from the AI tab. Only the messages you send to the assistant are sent to
-Google; nothing else leaves the device on your behalf.
+is fully functional apart from the AI tab. Your messages and attached photos are sent to
+Google. When answering with tools, it may also send food lookup results and the selected day’s
+goals and aggregate totals to your configured provider. Profile details and individual log rows
+are not included in the daily-context tool.
 
 ## Privacy
 

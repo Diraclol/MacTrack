@@ -59,8 +59,8 @@ Each needs a `Migration(N-1, N)`, a database version bump, and a device build so
 
 Backend decided: **Supabase** (Postgres + Auth + Row-Level Security + a Kotlin SDK) — it supplies the
 server-side role enforcement the security model requires with minimal backend to build. Neon and Convex
-were both evaluated and rejected ([BACKEND_RESEARCH.md](BACKEND_RESEARCH.md)). This whole track is
-scheduled after the public release.
+were both evaluated and rejected ([BACKEND_RESEARCH.md](BACKEND_RESEARCH.md)). Accounts remain scheduled after the public release. AI-3 was explicitly reopened and completed
+before release at the user’s request.
 
 - [ ] **ACCT-1: Auth + accounts.** Google + email/password sign-in; three roles (admin / Btester /
       regular) enforced server-side via a JWT claim + RLS; no admin credential in the repo. Full design
@@ -69,12 +69,14 @@ scheduled after the public release.
 - [ ] **ACCT-2: Shared food database.** A moderated `shared_foods` table Btesters can grow, with
       server-side validation and rate-limiting so it can't be poisoned. SUPABASE_PLAN §2b/§3; Phase 4.
 - [ ] **AI-1: Vision extras (opt-in, bring-your-own Gemini key).** Photo + a weight for a more accurate
-      estimate; a menu photo -> cutting/bulking suggestion. Provider locked to Gemini (free keyless AI
-      Studio key, structured JSON output). Slices 1-3 (chat, vision, log-this) already shipped; these
+      estimate; a menu photo -> cutting/bulking suggestion. Provider defaults to Gemini (bring-your-own AI
+      Studio key; model access and quotas vary). Slices 1-3 (chat, vision, log-this) already shipped; these
       are further use cases. The key stays in Keystore-encrypted prefs, never embedded.
-- [~] **AI-3: Real tool / function-calling.** Reopened at the user’s request, 2026-12-16. Give the model actual lookups (the CNF asset + Open Food
-      Facts) and the user's own context (goals, remaining macros), instead of prompt guidance. Gated on
-      structured-output / tool-call support on the endpoint; larger than the current prompt approach.
+- [x] **AI-3: Read-only tools and daily context.** Reopened and verified at the user’s request,
+      2026-12-16. Saved/CNF food search, OFF barcode lookup and selected-day historical goals/totals
+      are wired through real function calls. Preserves provider metadata, validates arguments and
+      bounds tool rounds; no write tools. Nine tool regressions, three live Gemini UI tests and
+      57 JVM tests pass. Privacy disclosures updated. See [AI3_PLAN.md](AI3_PLAN.md).
 - [x] **AI-4: Ingredient list -> recipe/meal.** Verified 2026-12-16. Real Gemini
       `gemini-3.5-flash-lite` streaming calls pass two emulator UI tests: recipe and meal previews,
       correct totals, nothing saved before confirmation, and correct Kitchen rows after Save.

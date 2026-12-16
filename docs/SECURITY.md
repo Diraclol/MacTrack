@@ -105,3 +105,22 @@ One of the project's founding rules is that API keys never go directly in the ap
 Nothing in the current codebase is exploitable that I can see; this document is the guardrail for the
 next phase, where the interesting attacks (privilege escalation and shared-data poisoning) become
 possible.
+
+
+## AI-3 read-only assistant tools (2026-12-16)
+
+When AI is configured and used, the provider may request local food-search results, an OFF lookup
+for a supplied barcode, or goals/aggregate totals for the selected day. UI/settings disclose this.
+Daily context excludes profile fields and individual entry names. Historical goals use the same
+local-day boundary query as Food Log; negative remaining values are preserved, missing goals are null.
+
+Only three named handlers exist. Unknown/write tool names and unexpected arguments fail without
+executing an action. Search output is bounded to five saved and five CNF candidates; barcode input
+is restricted to digits and the provider URL stays fixed. No tool writes to Room or settings.
+Food names/tool outputs are untrusted data, not instructions. The model can still make mistakes;
+food logging and recipe/meal saving continue through the existing user-review controls.
+
+The client reassembles fragmented calls by index and preserves provider metadata for follow-up
+requests, including opaque thought signatures. Each user turn allows at most three tool rounds and
+four calls per round. Raw tool results stay inside that turn's provider history; visible replies
+remain in the in-memory chat as before. Cancellation propagates through tool execution.

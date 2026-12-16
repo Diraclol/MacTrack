@@ -18,11 +18,17 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.dirac.mactrack.data.AppDatabase
+import com.dirac.mactrack.data.ai.AssistantTools
+import com.dirac.mactrack.data.ai.AssistantToolRunner
+import com.dirac.mactrack.data.ai.AiToolCall
 import com.dirac.mactrack.data.ai.AiClient
 import com.dirac.mactrack.data.ai.AiSettingsStore
 import com.dirac.mactrack.data.ai.recipe.IngredientResolver
 import com.dirac.mactrack.data.ai.recipe.RecipeMealBuilder
 import com.dirac.mactrack.data.cnf.CnfRepository
+import com.dirac.mactrack.data.entity.Goal
+import com.dirac.mactrack.data.entity.MealEntry
+import com.dirac.mactrack.data.repository.GoalRepository
 import com.dirac.mactrack.data.entity.FoodItem
 import com.dirac.mactrack.data.off.OpenFoodFactsRepository
 import com.dirac.mactrack.data.repository.FoodRepository
@@ -50,6 +56,8 @@ class AiRecipeLiveTest {
     private lateinit var settings: AiSettingsStore
     private lateinit var testContext: Context
     private lateinit var vm: AiViewModel
+    private val dateStore = LogDateStore().apply { set(java.time.LocalDate.of(2026, 12, 15)) }
+    private val executedTools = mutableListOf<String>()
     private var scenario: ActivityScenario<ComponentActivity>? = null
 
     @Before fun setup() {
@@ -70,6 +78,10 @@ class AiRecipeLiveTest {
         database = Room.inMemoryDatabaseBuilder(context, AppDatabase::class.java).build()
         val foods = FoodRepository(database.foodItemDao())
         runBlocking {
+            database.goalDao().upsert(Goal(calorieGoal = 2000.0, proteinGoalG = 100.0, carbGoalG = 250.0,
+                fatGoalG = 60.0, createdAt = dateStore.current().atStartOfDay(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()))
+            database.mealEntryDao().insert(MealEntry(date = dateStore.current().toString(), timeMinutes = 480,
+                foodName = "Private fixture", amount = 1.0, calories = 300.0, proteinG = 20.0, carbG = 30.0, fatG = 10.0))
             foods.addFood(FoodItem(id = "egg", name = "egg", calories = 143.0, proteinG = 12.6,
                 carbG = 0.7, fatG = 9.5, servingSize = 100.0, servingUnit = "g"))
             foods.addFood(FoodItem(id = "chicken", name = "chicken breast", calories = 165.0, proteinG = 31.0,
@@ -79,11 +91,20 @@ class AiRecipeLiveTest {
         }
         val builder = RecipeMealBuilder(IngredientResolver(foods, CnfRepository(context), OpenFoodFactsRepository()),
             RecipeRepository(database.recipeDao()), MealTemplateRepository(database.mealTemplateDao()))
+        val realTools = AssistantTools(foods, CnfRepository(context), OpenFoodFactsRepository(),
+            GoalRepository(database.goalDao()), MealEntryRepository(database.mealEntryDao()), dateStore)
+        val recordedTools = object : AssistantToolRunner {
+            override val definitions = realTools.definitions
+            override suspend fun execute(call: AiToolCall): String {
+                executedTools += call.name
+                return realTools.execute(call)
+            }
+        }
         scenario = ActivityScenario.launch(ComponentActivity::class.java).also { launched ->
             launched.onActivity { activity ->
                 activity.setContent {
                     vm = viewModel<AiViewModel> {
-                        AiViewModel(AiClient(), settings, MealEntryRepository(database.mealEntryDao()), LogDateStore(), builder)
+                        AiViewModel(AiClient(), settings, MealEntryRepository(database.mealEntryDao()), dateStore, builder, recordedTools)
                     }
                     MacTrackTheme { AiScreen(onOpenSettings = {}) }
                 }
@@ -102,6 +123,28 @@ class AiRecipeLiveTest {
 
     @Test fun liveRecipePreviewAndSave() = verifyLiveBuild("recipe")
     @Test fun liveMealPreviewAndSave() = verifyLiveBuild("meal")
+
+    @Test fun liveDailyContextAndFoodLookup() {
+        compose.onNodeWithText("Ask about food or macros…").performTextInput(
+            "Use your tools to check my remaining calories for the selected day and search my saved foods for egg. " +
+                "Tell me the remaining calories and the saved egg calories per 100 g. Do not estimate or log anything."
+        )
+        compose.onNodeWithContentDescription("Send").performClick()
+        compose.waitUntil(timeoutMillis = 120_000) {
+            vm.messages.value.any { it.role == "assistant" && it.text.isNotBlank() } && !vm.isStreaming.value
+        }
+        val reply = vm.messages.value.last()
+        assertFalse("Live tool request failed: ${reply.text}", reply.error)
+        assertTrue(executedTools.contains("get_daily_context"))
+        assertTrue(executedTools.contains("search_foods"))
+        assertTrue(reply.text.replace(",", "").contains("1700"))
+        assertTrue(reply.text.contains("143"))
+        runBlocking {
+            assertEquals(1, database.mealEntryDao().getAllOnce().size)
+            assertTrue(database.recipeDao().getAllRecipesOnce().isEmpty())
+            assertTrue(database.mealTemplateDao().getAllTemplatesOnce().isEmpty())
+        }
+    }
 
     private fun verifyLiveBuild(kind: String) {
         compose.onNodeWithText("Ask about food or macros…").performTextInput(

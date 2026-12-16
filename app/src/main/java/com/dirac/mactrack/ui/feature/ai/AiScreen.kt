@@ -334,7 +334,7 @@ private fun EmptyState(hasKey: Boolean, onOpenSettings: () -> Unit, modifier: Mo
         Text("Ask about food and macros", style = MaterialTheme.typography.titleMedium)
         Spacer(Modifier.height(6.dp))
         Text(
-            "Estimate calories from a description, break down a meal, or plan your day. Nothing is logged automatically.",
+            "Ask about foods or your remaining macros. To answer, the assistant can look up foods and share your selected day's goals and totals with your configured AI provider. Nothing is logged automatically.",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.Center

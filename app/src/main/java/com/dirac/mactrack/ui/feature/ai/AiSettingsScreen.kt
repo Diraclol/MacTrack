@@ -87,7 +87,7 @@ fun AiSettingsScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
                 Text(
                     "MacTrack talks to any OpenAI-compatible chat API. The default is Google Gemini — get a " +
                         "free key at aistudio.google.com. Your key is stored encrypted on this device and is " +
-                        "never shared. Photos and messages you send go to whichever provider you configure.",
+                        "sent as chat content. Your messages, photos, food lookup results, and selected-day goals/totals requested by the assistant go to whichever provider you configure.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(12.dp)

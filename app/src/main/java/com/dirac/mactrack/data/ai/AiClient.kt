@@ -21,7 +21,9 @@ private fun backoffMs(attempt: Int): Long = 1000L * (1L shl (attempt - 1))
 data class ChatMessage(
     val role: String,          // "system" | "user" | "assistant"
     val content: String,
-    val imageDataUrl: String? = null
+    val imageDataUrl: String? = null,
+    val toolCalls: List<AiToolCall> = emptyList(),
+    val toolCallId: String? = null
 )
 
 class AiException(message: String) : Exception(message)
@@ -29,12 +31,19 @@ class AiException(message: String) : Exception(message)
 // A minimal OpenAI-compatible chat client over HttpURLConnection (no third-party dependency). Talks
 // to Gemini's OpenAI endpoint by default, or any OpenAI-compatible server (Ollama/Open WebUI) if the
 // base URL is changed. Streams tokens via SSE.
-class AiClient {
+class AiClient : AiTurnClient {
 
     // Streams assistant content deltas. Throws AiException on a non-200 or transport error, which the
     // caller collects inside a try/catch.
     fun stream(baseUrl: String, apiKey: String, model: String, messages: List<ChatMessage>): Flow<String> = flow {
-        val body = requestBody(model, messages, stream = true).toByteArray(Charsets.UTF_8)
+        streamTurn(baseUrl, apiKey, model, messages).collect { event ->
+            if (event is AiStreamEvent.Text) emit(event.text)
+        }
+    }
+
+    override fun streamTurn(baseUrl: String, apiKey: String, model: String, messages: List<ChatMessage>,
+        toolsJson: String?): Flow<AiStreamEvent> = flow {
+        val body = requestBody(model, messages, stream = true, toolsJson = toolsJson).toByteArray(Charsets.UTF_8)
         var attempt = 0
         while (true) {
             val conn = (URL(endpoint(baseUrl)).openConnection() as HttpURLConnection).apply {
@@ -50,19 +59,23 @@ class AiClient {
                 conn.outputStream.use { it.write(body) }
                 val code = conn.responseCode
                 if (code == 200) {
+                    val toolCalls = ToolCallAccumulator()
                     conn.inputStream.bufferedReader().useLines { lines ->
                         for (raw in lines) {
                             val line = raw.trim()
                             if (!line.startsWith("data:")) continue
                             val data = line.removePrefix("data:").trim()
                             if (data == "[DONE]") break
-                            val delta = runCatching {
-                                JSONObject(data).getJSONArray("choices").getJSONObject(0)
-                                    .optJSONObject("delta")?.optString("content").orEmpty()
-                            }.getOrDefault("")
-                            if (delta.isNotEmpty()) emit(delta)
+                            val choices = JSONObject(data).optJSONArray("choices") ?: continue
+                            if (choices.length() == 0) continue
+                            val delta = choices.getJSONObject(0).optJSONObject("delta") ?: continue
+                            delta.optJSONArray("tool_calls")?.let { toolCalls.append(it) }
+                            val text = if (delta.isNull("content")) "" else delta.optString("content")
+                            if (text.isNotEmpty()) emit(AiStreamEvent.Text(text))
                         }
                     }
+                    val calls = toolCalls.finish()
+                    if (calls.isNotEmpty()) emit(AiStreamEvent.Calls(calls))
                     return@flow
                 }
                 val err = conn.errorStream?.bufferedReader()?.use { it.readText() }.orEmpty()
@@ -106,7 +119,7 @@ class AiClient {
 
     private fun endpoint(baseUrl: String): String = baseUrl.trim().trimEnd('/') + "/chat/completions"
 
-    private fun requestBody(model: String, messages: List<ChatMessage>, stream: Boolean): String {
+    internal fun requestBody(model: String, messages: List<ChatMessage>, stream: Boolean, toolsJson: String? = null): String {
         val arr = JSONArray()
         messages.forEach { m ->
             val obj = JSONObject().put("role", m.role)
@@ -124,13 +137,22 @@ class AiClient {
             } else {
                 obj.put("content", m.content)
             }
+            if (m.toolCalls.isNotEmpty()) {
+                obj.put("tool_calls", JSONArray().apply { m.toolCalls.forEach { put(JSONObject(it.json)) } })
+            }
+            m.toolCallId?.let { obj.put("tool_call_id", it) }
             arr.put(obj)
         }
-        return JSONObject().put("model", model).put("stream", stream).put("messages", arr).toString()
+        val body = JSONObject().put("model", model).put("stream", stream).put("messages", arr)
+        toolsJson?.let { body.put("tools", JSONArray(it)) }
+        return body.toString()
     }
 
     private fun parseError(code: Int, body: String): String {
-        val msg = runCatching { JSONObject(body).optJSONObject("error")?.optString("message") }.getOrNull()
+        val msg = runCatching {
+            val root = if (body.trimStart().startsWith("[")) JSONArray(body).getJSONObject(0) else JSONObject(body)
+            root.optJSONObject("error")?.optString("message")
+        }.getOrNull()
         return when {
             code == 401 -> "Unauthorized — check your API key."
             code == 403 -> "Forbidden — the key may not have access to this model."

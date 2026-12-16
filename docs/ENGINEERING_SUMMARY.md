@@ -16,7 +16,7 @@
 | **AI assistant** | SHIPPED — an opt-in chat tab (BYO-key, OpenAI-compatible, default Gemini): text + food-photo (vision) → macro estimate → review → log. Key encrypted in the Keystore. `data/ai/`, `ui/feature/ai/`. |
 | **Accounts / roles / shared DB** | Not built (scheduled last). Backend decided: **Supabase** (Neon and Convex both evaluated and rejected; see BACKEND_RESEARCH.md). |
 | **Barcode scanning** | Manual entry + **on-device camera scan** (CameraX 1.6.2 + bundled ML Kit `barcode-scanning:17.3.0`, offline, no key). `ui/feature/scanner/`. |
-| **Next up** | PROF-1, PROF-3, AI-4 and REL-2 verified. Shared nutrient-ring drawing and OFF request pacing are complete; see MACTRACK_STATE. Accounts stay post-release. |
+| **Next up** | PROF-1, PROF-3, AI-3, AI-4 and REL-2 verified. Shared nutrient-ring drawing and OFF request pacing are complete; see MACTRACK_STATE. Accounts stay post-release. |
 
 **Build gate:** schema changes can't be finished from the editor — they need a device build so KSP regenerates `app/schemas/.../N.json`. Do them one migration at a time. (All of SCHEMA-1..6 shipped; DB is at v9.)
 
