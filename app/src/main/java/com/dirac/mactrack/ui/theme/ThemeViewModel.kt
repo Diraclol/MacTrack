@@ -48,6 +48,9 @@ class ThemeViewModel(private val repository: ThemeRepository) : ViewModel() {
     internal val dashboardLayout = repository.dashboardLayout
     internal fun setDashboardLayout(layout: DashboardLayout) = repository.setDashboardLayout(layout)
 
+    val foodLayout: StateFlow<FoodLayoutSettings> = repository.foodLayout
+    fun setFoodLayout(settings: FoodLayoutSettings) = repository.setFoodLayout(settings)
+
     val dashboardWeightGraph: StateFlow<Boolean> = dashboardLayout
         .map { DashboardSection.Weight !in it.hidden }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), DashboardSection.Weight !in dashboardLayout.value.hidden)
