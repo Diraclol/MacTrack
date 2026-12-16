@@ -285,6 +285,25 @@ class TodayScreenTest {
     }
 
     @Test
+    fun editingByProteinShowsRoundedServingButSavesFullPrecision() {
+        compose.waitUntil(timeoutMillis = 10_000) {
+            compose.onAllNodesWithText("Greek yogurt").fetchSemanticsNodes().isNotEmpty()
+        }
+        compose.onNodeWithText("Greek yogurt").performClick()
+        compose.onNode(hasText("Protein") and hasAnyAncestor(isDialog())).performClick()
+        compose.onNode(hasText("7") and hasAnyAncestor(isDialog())).performClick()
+        compose.onNodeWithText("Calculated serving: 0.16 serving").assertIsDisplayed()
+        compose.onNodeWithText("Done").performClick()
+        compose.waitUntil(timeoutMillis = 10_000) {
+            compose.onAllNodesWithText("0.16 serving · 7P 5C 1F").fetchSemanticsNodes().isNotEmpty()
+        }
+        val saved = requireNotNull(runBlocking { database.mealEntryDao().getById("test-yogurt") })
+        assertEquals(7.0 / 45.0, saved.amount, 0.0)
+        assertEquals(saved.amount, saved.quantity, 0.0)
+        assertEquals(7.0, saved.proteinG, 1e-12)
+    }
+
+    @Test
     fun editingTwoDecimalAmountReplacesItOnFirstDigit() {
         runBlocking {
             val entry = requireNotNull(database.mealEntryDao().getById("test-yogurt"))

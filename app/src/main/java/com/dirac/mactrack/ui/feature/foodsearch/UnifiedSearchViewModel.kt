@@ -200,8 +200,8 @@ class UnifiedSearchViewModel(
         if (!_loggingCart.value) cartRepository.add(entry.toCartItem())
     }
 
-    fun updateCartPortion(id: String, amount: Double, unit: PortionUnit) {
-        if (!_loggingCart.value) cartRepository.updatePortion(id, amount, unit)
+    fun updateCartPortion(id: String, amount: Double, unit: PortionUnit, keepExactQuantity: Boolean) {
+        if (!_loggingCart.value) cartRepository.updatePortion(id, amount, unit, keepExactQuantity)
     }
 
     fun removeCartItem(id: String) {

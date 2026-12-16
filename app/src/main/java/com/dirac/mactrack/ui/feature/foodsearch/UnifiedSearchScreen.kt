@@ -74,6 +74,7 @@ import com.dirac.mactrack.data.food.foodIcon
 import com.dirac.mactrack.ui.common.CreateMenuItem
 import com.dirac.mactrack.ui.common.EmptyHint
 import com.dirac.mactrack.ui.common.FoodThumbnail
+import com.dirac.mactrack.ui.common.displayPortionAmount
 import kotlin.math.roundToInt
 
 internal fun servingText(amount: Double): String =
@@ -365,7 +366,7 @@ private fun AllTab(
                 items(items = recent, key = { "r_" + it.id }) { entry ->
                     FoodRow(
                         name = entry.foodName,
-                        line = "Last ${servingText(entry.amount)} ${entry.unitLabel ?: entry.unit} · " +
+                        line = "Last ${displayPortionAmount(entry.amount)} ${entry.unitLabel ?: entry.unit} · " +
                             "${entry.calories.roundToInt()} cal · ${entry.proteinG.roundToInt()}P ${entry.carbG.roundToInt()}C ${entry.fatG.roundToInt()}F",
                         onOpen = { entry.sourceId?.let { if (isPicker) viewModel.addIngredient(entry.sourceType, it, entry.foodName) else onOpenFood(entry.sourceType, it) } },
                         onAdd = {

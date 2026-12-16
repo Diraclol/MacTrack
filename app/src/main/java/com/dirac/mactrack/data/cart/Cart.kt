@@ -24,9 +24,9 @@ data class CartItem(
     val unitLabel: String,
     val units: List<PortionUnit>
 ) {
-    fun withPortion(amount: Double, unit: PortionUnit): CartItem {
-        if (amount == this.amount && unit.label == unitLabel) return this
-        val portion = stagePortion(amount, unit)
+    fun withPortion(amount: Double, unit: PortionUnit, keepExactQuantity: Boolean = false): CartItem {
+        if (!keepExactQuantity && amount == this.amount && unit.label == unitLabel) return this
+        val portion = stagePortion(amount, unit, keepExactQuantity)
         return copy(
             amount = amount,
             quantity = portion.quantity,
@@ -42,9 +42,10 @@ fun FoodDetail.toCartItem(
     amount: Double,
     unit: PortionUnit,
     sourceType: String,
-    sourceId: String?
+    sourceId: String?,
+    keepExactQuantity: Boolean = false
 ): CartItem {
-    val portion = stagePortion(amount, unit)
+    val portion = stagePortion(amount, unit, keepExactQuantity)
     return CartItem(
         name = name, quantity = portion.quantity, amount = amount, unit = portion.unit,
         nutrients = portion.nutrients, sourceType = sourceType, sourceId = sourceId,
@@ -79,9 +80,9 @@ class CartRepository {
     fun add(item: CartItem) = addAll(listOf(item))
     fun addAll(items: List<CartItem>) { _items.update { it + items } }
     fun remove(id: String) { _items.update { items -> items.filterNot { it.id == id } } }
-    fun updatePortion(id: String, amount: Double, unit: PortionUnit) {
+    fun updatePortion(id: String, amount: Double, unit: PortionUnit, keepExactQuantity: Boolean = false) {
         if (!amount.isFinite() || amount <= 0.0) return
-        _items.update { items -> items.map { if (it.id == id) it.withPortion(amount, unit) else it } }
+        _items.update { items -> items.map { if (it.id == id) it.withPortion(amount, unit, keepExactQuantity) else it } }
     }
     fun clear() { _items.value = emptyList() }
 }

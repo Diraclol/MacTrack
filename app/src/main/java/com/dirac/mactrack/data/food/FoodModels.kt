@@ -151,10 +151,16 @@ data class Staged(val quantity: Double, val unit: String, val nutrients: Nutrien
 
 private fun round2(x: Double): Double = kotlin.math.round(x * 100.0) / 100.0
 
-fun stagePortion(amount: Double, unit: PortionUnit): Staged {
+fun stagePortion(amount: Double, unit: PortionUnit, keepExactQuantity: Boolean = false): Staged {
     val n = unit.per * amount
     val g = unit.grams
-    return if (g != null) Staged(round2(amount * g), "g", n) else Staged(round2(amount), unit.label, n)
+    val quantity = if (g != null) amount * g else amount
+    return Staged(if (keepExactQuantity) quantity else round2(quantity), if (g != null) "g" else unit.label, n)
+}
+
+internal fun portionAmountForTarget(target: Double, nutrientPerPortion: Double): Double? {
+    if (!target.isFinite() || target <= 0 || !nutrientPerPortion.isFinite() || nutrientPerPortion <= 0) return null
+    return (target / nutrientPerPortion).takeIf { it.isFinite() && it > 0 }
 }
 
 // ---- Favorite serving units (UI-15) -----------------------------------------------------------

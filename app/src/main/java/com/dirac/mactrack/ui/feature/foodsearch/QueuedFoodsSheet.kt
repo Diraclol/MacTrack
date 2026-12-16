@@ -48,6 +48,8 @@ import com.dirac.mactrack.data.food.PortionUnit
 import com.dirac.mactrack.data.food.withFavoriteUnits
 import com.dirac.mactrack.ui.common.NumberPad
 import com.dirac.mactrack.ui.common.PadAction
+import com.dirac.mactrack.ui.common.PortionPadState
+import com.dirac.mactrack.ui.common.displayPortionAmount
 import com.dirac.mactrack.ui.theme.CalorieColor
 import com.dirac.mactrack.ui.theme.CarbColor
 import com.dirac.mactrack.ui.theme.FatColor
@@ -65,7 +67,7 @@ internal fun QueuedFoodsSheet(
     logging: Boolean,
     onDismiss: () -> Unit,
     onRemove: (String) -> Unit,
-    onUpdate: (String, Double, PortionUnit) -> Unit,
+    onUpdate: (String, Double, PortionUnit, Boolean) -> Unit,
     onLog: () -> Unit
 ) {
     var editingId by remember { mutableStateOf<String?>(null) }
@@ -90,8 +92,8 @@ internal fun QueuedFoodsSheet(
             QueuedPortionEditor(
                 item = editing,
                 onCancel = { editingId = null },
-                onSave = { amount, unit ->
-                    onUpdate(editing.id, amount, unit)
+                onSave = { amount, unit, exact ->
+                    onUpdate(editing.id, amount, unit, exact)
                     editingId = null
                 }
             )
@@ -143,7 +145,7 @@ internal fun QueuedFoodsSheet(
                                     Column(Modifier.weight(1f).padding(vertical = 12.dp)) {
                                         Text(item.name, style = MaterialTheme.typography.titleSmall)
                                         Text(
-                                            "${servingText(item.amount)} ${item.unitLabel} · ${item.nutrients.kcal.roundToInt()} cal",
+                                            "${displayPortionAmount(item.amount)} ${item.unitLabel} · ${item.nutrients.kcal.roundToInt()} cal",
                                             style = MaterialTheme.typography.bodySmall,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant
                                         )
@@ -187,7 +189,7 @@ internal fun QueuedFoodsSheet(
 private fun QueuedPortionEditor(
     item: CartItem,
     onCancel: () -> Unit,
-    onSave: (Double, PortionUnit) -> Unit
+    onSave: (Double, PortionUnit, Boolean) -> Unit
 ) {
     val themeViewModel: ThemeViewModel = viewModel(factory = ThemeViewModel.Factory)
     val favorites by themeViewModel.favoriteUnits.collectAsState()
@@ -195,12 +197,11 @@ private fun QueuedPortionEditor(
         FoodDetail(item.name, item.units, item.unitLabel, item.amount)
             .withFavoriteUnits(favorites).units
     }
-    var amount by remember(item.id) { mutableStateOf(servingText(item.amount)) }
+    val pad = remember(item.id) { PortionPadState(item.amount) }
     var unitLabel by remember(item.id) { mutableStateOf(item.unitLabel) }
-    var amountFresh by remember(item.id) { mutableStateOf(true) }
     val unit = units.first { it.label == unitLabel }
-    val value = amount.toDoubleOrNull()?.takeIf { it.isFinite() && it > 0.0 }
-    val preview = value?.let { item.withPortion(it, unit).nutrients } ?: Nutrients.ZERO
+    val amount = pad.amountFor(unit)
+    val preview = amount?.let { item.withPortion(it, unit, pad.keepExactQuantity).nutrients } ?: Nutrients.ZERO
 
     Column(
         modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(bottom = 16.dp),
@@ -209,15 +210,19 @@ private fun QueuedPortionEditor(
         Text(item.name, Modifier.padding(horizontal = 16.dp), style = MaterialTheme.typography.titleLarge)
         QueueNutrition(preview, Modifier.padding(horizontal = 16.dp))
         NumberPad(
-            value = amount,
-            replaceOnInput = amountFresh,
-            onValueChange = { amount = it; amountFresh = false },
+            value = pad.value,
+            replaceOnInput = pad.replaceOnInput,
+            onValueChange = pad::changeValue,
+            entryMode = pad.mode,
+            onEntryModeSelect = pad::selectMode,
+            servingPreview = pad.servingPreview(unit),
             units = units.map { it.label },
             selectedUnit = unitLabel,
             onUnitSelect = { unitLabel = it },
             actions = listOf(
                 PadAction("Cancel", onClick = onCancel),
-                PadAction("Save", onClick = { value?.let { onSave(it, unit) } }, primary = true, enabled = value != null)
+                PadAction("Save", onClick = { amount?.let { onSave(it, unit, pad.keepExactQuantity) } },
+                    primary = true, enabled = amount != null)
             )
         )
     }

@@ -109,6 +109,8 @@ import com.dirac.mactrack.ui.common.NumberPad
 import com.dirac.mactrack.ui.common.FoodThumbnail
 import com.dirac.mactrack.ui.common.TrackerChip
 import com.dirac.mactrack.ui.common.PadAction
+import com.dirac.mactrack.ui.common.PortionPadState
+import com.dirac.mactrack.ui.common.displayPortionAmount
 import com.dirac.mactrack.ui.theme.ProteinColor
 import com.dirac.mactrack.ui.theme.CarbColor
 import com.dirac.mactrack.ui.theme.FatColor
@@ -129,17 +131,14 @@ import kotlinx.coroutines.flow.Flow
 import com.dirac.mactrack.ui.common.NutrientTargets
 import com.dirac.mactrack.ui.common.oneDecimal
 
-private fun servings(amount: Double): String =
-    if (amount % 1.0 == 0.0) amount.toInt().toString() else amount.toString()
-
 // How a logged portion reads. If the unit label leads with a number (e.g. "15ml", "1 slice"),
 // multiply that number by the amount and keep the rest: 2 x "15ml" -> "30ml", 2 x "1 slice" ->
 // "2 slice". Otherwise fall back to "amount label" (e.g. "2 serving", "150 g").
 private fun displayQuantity(amount: Double, label: String): String {
     val m = Regex("""^(\d+(?:\.\d+)?)(.*)$""").find(label.trim())
     val base = m?.groupValues?.get(1)?.toDoubleOrNull()
-    return if (m != null && base != null) servings(base * amount) + m.groupValues[2]
-    else "${servings(amount)} $label"
+    return if (m != null && base != null) displayPortionAmount(base * amount) + m.groupValues[2]
+    else "${displayPortionAmount(amount)} $label"
 }
 
 internal fun hourLabel(hour: Int): String {
@@ -457,11 +456,8 @@ fun TodayScreen(
         // Pinned serving units first (favourites feature). The snapshot has no gram basis, so it is
         // unchanged until the full detail loads and real portions arrive.
         val detail = remember(baseDetail, favoriteUnits) { baseDetail.withFavoriteUnits(favoriteUnits) }
-        var amount by remember(e) { mutableStateOf(servings(e.amount)) }
+        val pad = remember(e) { PortionPadState(e.amount) }
         var selectedUnit by remember(e) { mutableStateOf(e.unitLabel ?: e.unit) }
-        // First key press replaces the prefilled amount instead of appending (matches the
-        // food detail screen's pad).
-        var amountFresh by remember(e) { mutableStateOf(true) }
         LaunchedEffect(e) { viewModel.loadEditDetail(e) }
         ModalBottomSheet(
             onDismissRequest = { editing = null; viewModel.clearEditDetail() },
@@ -475,8 +471,8 @@ fun TodayScreen(
             // Live totals: recompute as the amount or unit changes, and show the chosen unit
             // (not grams). unit.per is per one of the selected unit; amount is how many.
             val liveUnit = detail.units.find { it.label == selectedUnit } ?: detail.units.firstOrNull()
-            val liveAmt = amount.toDoubleOrNull() ?: 0.0
-            val live = liveUnit?.let { it.per * liveAmt }
+            val liveAmt = liveUnit?.let(pad::amountFor)
+            val live = if (liveUnit != null && liveAmt != null) liveUnit.per * liveAmt else null
             Row(
                 modifier = Modifier.fillMaxWidth().padding(horizontal = Spacing.lg, vertical = Spacing.xs),
                 verticalAlignment = Alignment.CenterVertically,
@@ -497,12 +493,12 @@ fun TodayScreen(
                 )
             }
             NumberPad(
-                value = amount,
-                onValueChange = { new ->
-                    amount = new
-                    amountFresh = false
-                },
-                replaceOnInput = amountFresh,
+                value = pad.value,
+                onValueChange = pad::changeValue,
+                replaceOnInput = pad.replaceOnInput,
+                entryMode = pad.mode,
+                onEntryModeSelect = pad::selectMode,
+                servingPreview = liveUnit?.let(pad::servingPreview),
                 units = detail.units.map { it.label },
                 selectedUnit = selectedUnit,
                 onUnitSelect = { selectedUnit = it },
@@ -512,10 +508,8 @@ fun TodayScreen(
                         viewModel.clearEditDetail()
                         onOpenEntry(e.id)
                     }),
-                    PadAction("Done", primary = true, onClick = {
-                        val amt = amount.toDoubleOrNull() ?: 0.0
-                        val unit = detail.units.find { it.label == selectedUnit } ?: detail.units.firstOrNull()
-                        if (amt > 0.0 && unit != null) viewModel.updateEntry(e, amt, unit)
+                    PadAction("Done", primary = true, enabled = liveAmt != null, onClick = {
+                        if (liveAmt != null) viewModel.updateEntry(e, liveAmt, liveUnit, pad.keepExactQuantity)
                         editing = null
                         viewModel.clearEditDetail()
                     })

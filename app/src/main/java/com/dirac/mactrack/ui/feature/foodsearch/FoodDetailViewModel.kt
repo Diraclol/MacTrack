@@ -110,15 +110,15 @@ class FoodDetailViewModel(
         }
     }
 
-    fun addToCart(amount: Double, unit: PortionUnit) {
+    fun addToCart(amount: Double, unit: PortionUnit, keepExactQuantity: Boolean = false) {
         val d = _detail.value ?: return
         if (!amount.isFinite() || amount <= 0.0) return
-        cartRepository.add(d.toCartItem(amount, unit, loadedSourceType, loadedSourceId))
+        cartRepository.add(d.toCartItem(amount, unit, loadedSourceType, loadedSourceId, keepExactQuantity))
     }
 
-    fun log(amount: Double, unit: PortionUnit, timeMinutes: Int, onDone: () -> Unit) {
+    fun log(amount: Double, unit: PortionUnit, timeMinutes: Int, keepExactQuantity: Boolean, onDone: () -> Unit) {
         val d = _detail.value ?: return
-        val staged = stagePortion(amount, unit)
+        val staged = stagePortion(amount, unit, keepExactQuantity)
         val s = staged.nutrients
         viewModelScope.launch {
             mealEntryRepository.logEntry(
@@ -144,9 +144,9 @@ class FoodDetailViewModel(
 
     // Rewrite the same entry row (id preserved) with a new amount/unit. sourceType/sourceId
     // carry over through copy; insert is REPLACE, so this updates in place.
-    fun updateEntry(amount: Double, unit: PortionUnit, onDone: () -> Unit) {
+    fun updateEntry(amount: Double, unit: PortionUnit, keepExactQuantity: Boolean, onDone: () -> Unit) {
         val e = loadedEntry ?: return
-        val staged = stagePortion(amount, unit)
+        val staged = stagePortion(amount, unit, keepExactQuantity)
         val s = staged.nutrients
         viewModelScope.launch {
             mealEntryRepository.logEntry(
