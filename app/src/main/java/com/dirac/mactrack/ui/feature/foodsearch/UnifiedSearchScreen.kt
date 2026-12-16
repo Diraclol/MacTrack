@@ -24,6 +24,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.Fastfood
@@ -64,6 +65,8 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -148,14 +151,40 @@ fun UnifiedSearchScreen(
             IconButton(onClick = { attemptBack() }, enabled = !loggingCart) {
                 Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
             }
-            Text(
-                if (isPicker && picker == "recipe") "Add ingredient" else "Add food",
-                style = MaterialTheme.typography.titleLarge,
-                modifier = Modifier.weight(1f)
-            )
+            Column(Modifier.weight(1f)) {
+                Text(
+                    if (isPicker && picker == "recipe") "Add ingredient" else "Add food",
+                    style = MaterialTheme.typography.titleLarge,
+                    modifier = Modifier.semantics { heading() }
+                )
+                if (!isPicker) {
+                    val date by viewModel.selectedDate.collectAsState()
+                    val dayCalories by viewModel.dayCalories.collectAsState()
+                    dayCalories?.takeIf { it.date == date }?.let { calories ->
+                        val remaining = calories.goal?.minus(calories.logged)
+                        val label = when {
+                            remaining == null -> "${calories.logged.roundToInt()} kcal logged"
+                            remaining < 0 -> "${(-remaining).roundToInt()} kcal over"
+                            else -> "${remaining.roundToInt()} kcal left"
+                        }
+                        Text(label, style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+            }
             if (isPicker) {
                 Button(onClick = onDonePicking) {
                     Text(if (builderCount > 0) "Done ($builderCount)" else "Done")
+                }
+            } else {
+                Text(
+                    if (loggingCart) "Logging…" else "$cartCount staged",
+                    style = MaterialTheme.typography.labelMedium,
+                    modifier = Modifier.padding(horizontal = 8.dp)
+                )
+                FilledTonalIconButton(onClick = { logQueue() }, enabled = canLog) {
+                    val label = if (cartCount == 1) "Log 1 staged entry" else "Log $cartCount staged entries"
+                    Icon(Icons.Filled.Check, contentDescription = label)
                 }
             }
         }

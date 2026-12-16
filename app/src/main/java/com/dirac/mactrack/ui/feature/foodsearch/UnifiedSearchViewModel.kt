@@ -24,6 +24,7 @@ import com.dirac.mactrack.data.food.PortionUnit
 import com.dirac.mactrack.data.off.OffProduct
 import com.dirac.mactrack.data.off.OpenFoodFactsRepository
 import com.dirac.mactrack.data.repository.FoodRepository
+import com.dirac.mactrack.data.repository.GoalRepository
 import com.dirac.mactrack.data.repository.MealEntryRepository
 import com.dirac.mactrack.data.repository.MealTemplateRepository
 import com.dirac.mactrack.data.repository.RecipeRepository
@@ -31,6 +32,7 @@ import com.dirac.mactrack.data.session.LogDateStore
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancelChildren
@@ -40,12 +42,15 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.time.LocalDate
 import java.time.LocalTime
+
+internal data class SearchDayCalories(val date: LocalDate, val logged: Double, val goal: Double?)
 
 class UnifiedSearchViewModel(
     private val foodRepository: FoodRepository,
@@ -56,7 +61,8 @@ class UnifiedSearchViewModel(
     private val recipeRepository: RecipeRepository,
     private val ingredientBuilder: IngredientBuilderRepository,
     private val logDateStore: LogDateStore,
-    private val openFoodFactsRepository: OpenFoodFactsRepository
+    private val openFoodFactsRepository: OpenFoodFactsRepository,
+    private val goalRepository: GoalRepository
 ) : ViewModel() {
 
     private val _query = MutableStateFlow("")
@@ -99,6 +105,22 @@ class UnifiedSearchViewModel(
     private var brandedJob: Job? = null
 
     val cartItems = cartRepository.items
+    val selectedDate = logDateStore.date
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    internal val dayCalories: StateFlow<SearchDayCalories?> = selectedDate.flatMapLatest { date ->
+        combine(
+            mealEntryRepository.getDailyTotals(date.toString(), date.plusDays(1).toString()),
+            goalRepository.getGoalForDate(date)
+        ) { totals, goal ->
+            SearchDayCalories(
+                date = date,
+                logged = totals.firstOrNull()?.calories ?: 0.0,
+                goal = goal?.calorieGoal?.takeIf { it > 0 }
+            )
+        }
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
+
     private val queueLoadScope = CoroutineScope(
         viewModelScope.coroutineContext + SupervisorJob(viewModelScope.coroutineContext[Job])
     )
@@ -278,7 +300,11 @@ class UnifiedSearchViewModel(
         val Factory: ViewModelProvider.Factory = viewModelFactory {
             initializer {
                 val app = this[APPLICATION_KEY] as MacTrackApplication
-                UnifiedSearchViewModel(app.foodRepository, app.cnfRepository, app.cartRepository, app.mealEntryRepository, app.mealTemplateRepository, app.recipeRepository, app.ingredientBuilder, app.logDateStore, app.openFoodFactsRepository)
+                UnifiedSearchViewModel(
+                    app.foodRepository, app.cnfRepository, app.cartRepository, app.mealEntryRepository,
+                    app.mealTemplateRepository, app.recipeRepository, app.ingredientBuilder, app.logDateStore,
+                    app.openFoodFactsRepository, app.goalRepository
+                )
             }
         }
     }
