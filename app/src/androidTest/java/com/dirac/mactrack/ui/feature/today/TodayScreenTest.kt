@@ -1,5 +1,7 @@
 package com.dirac.mactrack.ui.feature.today
 
+import android.content.Context
+import android.content.ContextWrapper
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.ui.semantics.SemanticsActions
@@ -14,6 +16,7 @@ import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.performClick
@@ -31,8 +34,11 @@ import com.dirac.mactrack.data.cnf.CnfRepository
 import com.dirac.mactrack.data.repository.FoodRepository
 import com.dirac.mactrack.data.repository.GoalRepository
 import com.dirac.mactrack.data.repository.MealEntryRepository
+import com.dirac.mactrack.data.repository.ThemeRepository
 import com.dirac.mactrack.data.session.LogDateStore
 import com.dirac.mactrack.ui.theme.MacTrackTheme
+import com.dirac.mactrack.ui.theme.FoodLogTotalsMode
+import com.dirac.mactrack.ui.theme.ThemeViewModel
 import org.junit.Rule
 import org.junit.Before
 import org.junit.After
@@ -55,10 +61,17 @@ class TodayScreenTest {
 
     private val startDate = LocalDate.now().with(previousOrSame(SUNDAY))
     private lateinit var database: AppDatabase
+    private val settingsContext = object : ContextWrapper(ApplicationProvider.getApplicationContext<Context>()) {
+        override fun getSharedPreferences(name: String, mode: Int) =
+            super.getSharedPreferences("today_screen_test_$name", mode)
+    }
     private var scenario: ActivityScenario<ComponentActivity>? = null
 
     @Before
     fun launchFoodLog() {
+        val themeRepository = ThemeRepository(settingsContext).apply {
+            setFoodLogTotalsMode(FoodLogTotalsMode.Remaining)
+        }
         val dateStore = LogDateStore().apply { set(startDate) }
         database = Room.inMemoryDatabaseBuilder(
             ApplicationProvider.getApplicationContext(),
@@ -80,6 +93,7 @@ class TodayScreenTest {
         scenario = ActivityScenario.launch(ComponentActivity::class.java).also { launched ->
             launched.onActivity { activity ->
                 activity.setContent {
+                    viewModel<ThemeViewModel> { ThemeViewModel(themeRepository) }
                     viewModel<MealLogViewModel> {
                         MealLogViewModel(
                             MealEntryRepository(database.mealEntryDao()),
@@ -126,8 +140,10 @@ class TodayScreenTest {
             compose.onAllNodesWithText("1850 left").fetchSemanticsNodes().isNotEmpty()
         }
         compose.onNodeWithText("1850 left").assertIsDisplayed()
-        compose.onNodeWithText("Logged").performClick()
+        compose.onNodeWithTag("foodLogTotalsPager").performTouchInput { swipeLeft() }
         compose.onNodeWithText("250/2100").assertIsDisplayed()
+        compose.onNodeWithText("Logged").assertIsSelected()
+        assertEquals(FoodLogTotalsMode.Logged, ThemeRepository(settingsContext).foodLogTotalsMode.value)
         compose.onNodeWithText("1850 left").assertDoesNotExist()
         compose.onNodeWithText("Rings").performClick()
         compose.onNodeWithText("45").assertIsDisplayed()
