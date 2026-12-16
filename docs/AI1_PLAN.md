@@ -42,8 +42,8 @@ for unlabelled food photography.
 
 ## Remaining
 
-- Try a real weighed food photo with a configured model; compare with its known label/recipe and
-  retain estimate/uncertainty wording. Automated fixture tests do not establish nutrition accuracy.
+- Make nutrition review range-aware: the real-food trial exposed lower-endpoint prefills when
+  the model returns ranges. Preserve uncertainty when choosing an editable estimate.
 - Review the new menu controls on Pixel with a real menu attachment.
 
 ## Real-food validation input
@@ -68,4 +68,8 @@ These numbers are schema examples, not a food benchmark. The test records the ra
 estimate, reference, and signed/absolute/relative differences under the `AI1Validation` log tag
 and in the private cache result file. Zero reference nutrients have no relative-error
 percentage. A passing request/UI check does not automatically declare nutrition accuracy; review
-the actual comparison and uncertainty wording before closing AI-1. No real-food trial has run yet.
+the actual comparison and uncertainty wording before closing AI-1.
+
+One real-food trial completed using a 417 g Nutrition5k fruit plate. The model returned 165–200 kcal
+against 190.01 kcal; carbohydrate range 38–46 g was below 48.034 g. Current parsing selects lower
+endpoints, requiring follow-up. See [the full comparison](validation/AI1_REAL_FOOD.md).

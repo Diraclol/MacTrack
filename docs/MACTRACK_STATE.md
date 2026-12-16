@@ -77,8 +77,9 @@ goals/totals now use real function calls. Nine tool regressions and three live G
 pass, alongside 57 JVM tests. Privacy disclosures are updated. See [AI3_PLAN.md](AI3_PLAN.md).
 AI-1 photo-weight and menu workflows are built. Menu photos require a fresh Cutting/Bulking
 choice and yield advisory replies without log/save actions. All 65 JVM tests, 15 offline emulator
-tests and two live synthetic-menu trials pass. See [AI1_PLAN.md](AI1_PLAN.md). A real-food model
-accuracy trial and menu-control visual review remain. Accounts and localisation remain deferred. AI-4 is complete with
+tests and two live synthetic-menu trials pass. One real Nutrition5k fruit-photo trial also passed;
+see [comparison](validation/AI1_REAL_FOOD.md). Range-aware nutrition review and menu-control visual
+review remain; see [AI1_PLAN.md](AI1_PLAN.md). Accounts and localisation remain deferred. AI-4 is complete with
 the free Gemini 3.5 Flash-Lite model; Neon can be evaluated when project quota is available. Instrumented Food Log coverage is complete. Scheduled after the public
 release — accounts, roles, a shared food database, and cloud sync on Supabase
 ([SUPABASE_PLAN.md](SUPABASE_PLAN.md)). iOS (Compose Multiplatform) and French localisation are later

@@ -1,0 +1,26 @@
+{
+  "weightGrams": 417.0,
+  "source": "Nutrition5k (Thames et al., CVPR 2021), dish_1566838351, dish_metadata_cafe1.csv; CC BY 4.0",
+  "portionNutrition": {
+    "calories": 190.009995,
+    "protein": 2.49,
+    "carbs": 48.034,
+    "fat": 0.822
+  },
+  "dishId": "dish_1566838351",
+  "imageUrl": "https://storage.googleapis.com/nutrition5k_dataset/nutrition5k_dataset/imagery/realsense_overhead/dish_1566838351/rgb.png",
+  "imageSha256": "e52ed4ed6036d46b44f023764a48c5f6acb74e39e90edce44a099aa3a0289cbf",
+  "metadataUrl": "https://storage.googleapis.com/nutrition5k_dataset/nutrition5k_dataset/metadata/dish_metadata_cafe1.csv",
+  "splitUrl": "https://storage.googleapis.com/nutrition5k_dataset/nutrition5k_dataset/dish_ids/splits/rgb_test_ids.txt",
+  "datasetDocumentation": "https://github.com/google-research-datasets/Nutrition5k",
+  "license": "https://creativecommons.org/licenses/by/4.0/",
+  "attribution": "Nutrition5k: Towards Automatic Nutritional Understanding of Generic Food. Quin Thames, Arjun Karpur, Wade Norris, Fangting Xia, Liviu Panait, Tobias Weyand and Jack Sim. CVPR 2021.",
+  "imageChanges": "Downloaded original overhead RGB PNG without changes; production ImageEncoder prepares the model input.",
+  "selection": "First entry in official RGB test-list order with available overhead image, 100-700 g, positive calories and 3-8 ingredients. Selected before model inference.",
+  "referenceIngredientsNotSentToModel": [
+    {"name": "berries", "grams": 133.0},
+    {"name": "watermelon", "grams": 139.0},
+    {"name": "pineapple", "grams": 145.0}
+  ],
+  "referenceCaveat": "Dataset reference derived from weighed ingredient composition and nutrient data, not laboratory analysis of this plate. One example cannot establish general photo-estimation accuracy."
+}

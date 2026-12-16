@@ -213,7 +213,10 @@ class AiRecipeLiveTest {
             .put("source", reference.getString("source")).put("reference", expected)
             .put("parsedEstimate", actual).put("differences", differences).put("reply", reply.text)
         // Diagnostic output only: a passing transport/UI test is not an accuracy verdict.
-        Log.i("AI1Validation", report.toString())
+        val chunks = report.toString().chunked(2000)
+        chunks.forEachIndexed { index, chunk ->
+            Log.i("AI1Validation", "${index + 1}/${chunks.size} $chunk")
+        }
         File(context.cacheDir, "ai1-validation-result.json").writeText(report.toString(2))
         assertTrue("The reply did not contain a reviewable macro estimate.", estimate.hasAny)
         assertNull(reply.build)
