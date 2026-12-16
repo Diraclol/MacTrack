@@ -138,16 +138,17 @@ fun TodayScreen(
     val nutrientOrder by themeViewModel.nutrientOrder.collectAsState()
     val favoriteUnits by themeViewModel.favoriteUnits.collectAsState()
 
-    val totalCal = entries.sumOf { it.calories }
-    val totalP = entries.sumOf { it.proteinG }
-    val totalF = entries.sumOf { it.fatG }
-    val totalC = entries.sumOf { it.carbG }
-    val totalSodium = entries.sumOf { it.sodiumMg }
-    val totalPotassium = entries.sumOf { it.potassiumMg }
-    val totalFiber = entries.sumOf { it.fiberG }
-    val totalCaffeine = entries.sumOf { it.caffeineMg }
+    val totalCal = remember(entries) { entries.sumOf { it.calories } }
+    val totalP = remember(entries) { entries.sumOf { it.proteinG } }
+    val totalF = remember(entries) { entries.sumOf { it.fatG } }
+    val totalC = remember(entries) { entries.sumOf { it.carbG } }
+    val totalSodium = remember(entries) { entries.sumOf { it.sodiumMg } }
+    val totalPotassium = remember(entries) { entries.sumOf { it.potassiumMg } }
+    val totalFiber = remember(entries) { entries.sumOf { it.fiberG } }
+    val totalCaffeine = remember(entries) { entries.sumOf { it.caffeineMg } }
 
-    val byHour = entries.groupBy { it.timeMinutes / 60 }.toSortedMap()
+    val byHour = remember(entries) { entries.groupBy { it.timeMinutes / 60 }.toSortedMap() }
+    val swipeThresholdPx = with(LocalDensity.current) { 40.dp.toPx() }
 
     var editing by remember { mutableStateOf<MealEntry?>(null) }
     // Totals view, cycled by swiping the row: 0 = "remaining", 1 = "eaten / goal", 2 = rings.
@@ -157,6 +158,9 @@ fun TodayScreen(
     // Root-space vertical center of each hour header, so a long-press-dragged food row can resolve
     // which hour block it was dropped into (see FoodCard's drag). Keyed by hour.
     val headerCenterY = remember { mutableStateMapOf<Int, Float>() }
+    LaunchedEffect(byHour.keys) {
+        headerCenterY.keys.toList().filter { it !in byHour }.forEach { headerCenterY.remove(it) }
+    }
     // Given a dragged row's center Y (root coords), the hour block it falls in: the block whose header
     // sits just above it; above every header falls to the earliest block.
     val resolveHourAt: (Float) -> Int? = resolve@{ y ->
@@ -183,12 +187,12 @@ fun TodayScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 16.dp, vertical = 14.dp)
-                    .pointerInput(Unit) {
+                    .pointerInput(swipeThresholdPx) {
                         var acc = 0f
                         detectHorizontalDragGestures(
                             onDragEnd = {
                                 // Swipe left = next view, right = previous; wrap around 3 modes.
-                                if (kotlin.math.abs(acc) > 40f) {
+                                if (kotlin.math.abs(acc) > swipeThresholdPx) {
                                     statMode = if (acc < 0f) (statMode + 1) % 3 else (statMode + 2) % 3
                                 }
                                 acc = 0f
@@ -251,7 +255,7 @@ fun TodayScreen(
                 val hourP = hourEntries.sumOf { it.proteinG }
                 val hourC = hourEntries.sumOf { it.carbG }
                 val hourF = hourEntries.sumOf { it.fatG }
-                item {
+                item(key = "hour-$hour") {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
