@@ -16,9 +16,32 @@ interactions plus nine assistant-tool regressions). Photo-input tests use a gene
 fixture and an intentionally invalid URL; they validate preparation/state, not model accuracy.
 Evidence: `build/verification/photo-weight-20261216/results/`.
 
+## Menu-photo assistance (built, 2026-12-16)
+
+User decision: choose Cutting or Bulking for each menu photo, rather than guessing from profile
+or daily macros. Attach a photo, choose Menu photo, then select a goal. Send is disabled until a
+goal is chosen; the ViewModel also rejects goal-less menu submissions. Switching modes clears
+stale food weight; replacing/removing/sending the photo resets mode and goal for the next attachment.
+
+The generated visible request asks for up to three visible options, printed nutrition where present,
+estimates/unknowns where absent, and a clearer image when text cannot be read. Available day context
+is explicitly tied to its selected date and missing goals are not assumed. Image text is treated as
+menu data. Goal selection is advice context, not a change to stored goals.
+
+Menu replies cannot show Log this, and the menu path bypasses recipe/meal build parsing. The model
+has no write tools. Normal food-photo and text workflows retain their existing review/save behavior.
+
+Verification: debug/test APK builds and all 65 JVM tests pass. Fifteen offline emulator tests
+pass (six photo/menu-input cases plus nine assistant-tool regressions). Two live Gemini 3.5
+Flash-Lite UI tests pass, one per menu goal. They read a synthetic menu with printed dish/calorie/
+protein values, verify a visible-dish recommendation and listed nutrition, and confirm no log/save
+controls or database writes. Temporary credentials/test preferences were removed. Evidence:
+`build/verification/menu-offline-20261216/results/` and
+`build/verification/menu-live-20261216/results/`. These tests do not demonstrate nutrition accuracy
+for unlabelled food photography.
+
 ## Remaining
 
-- Review the photo-weight layout on Pixel with a real attachment.
 - Try a real weighed food photo with a configured model; compare with its known label/recipe and
-  retain the estimate/uncertainty wording. No such accuracy claim is made by the automated tests.
-- Design and implement menu-photo assistance for cutting/bulking as a separate slice.
+  retain estimate/uncertainty wording. Automated fixture tests do not establish nutrition accuracy.
+- Review the new menu controls on Pixel with a real menu attachment.

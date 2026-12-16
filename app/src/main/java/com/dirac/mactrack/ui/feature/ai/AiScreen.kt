@@ -59,6 +59,9 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import android.widget.Toast
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.dirac.mactrack.ui.common.TrackerChip
+import com.dirac.mactrack.data.ai.MenuGoal
+import com.dirac.mactrack.data.ai.PhotoMode
 import com.dirac.mactrack.data.ai.PhotoEstimateInput
 import com.dirac.mactrack.data.ai.ImageEncoder
 import com.dirac.mactrack.data.ai.MacroParser
@@ -78,6 +81,8 @@ fun AiScreen(onOpenSettings: () -> Unit, modifier: Modifier = Modifier) {
     val model by vm.model.collectAsState()
     val pendingImage by vm.pendingImage.collectAsState()
     val photoWeight by vm.photoWeight.collectAsState()
+    val photoMode by vm.photoMode.collectAsState()
+    val menuGoal by vm.menuGoal.collectAsState()
 
     var input by rememberSaveable { mutableStateOf("") }
     var review by remember { mutableStateOf<MacroParser.Estimate?>(null) }
@@ -140,7 +145,7 @@ fun AiScreen(onOpenSettings: () -> Unit, modifier: Modifier = Modifier) {
                                 Text(if (build.target == BuildTarget.RECIPE) "Save as recipe" else "Save as meal")
                             }
                         }
-                    } else if (m.role == "assistant" && !m.error && m.text.isNotBlank()) {
+                    } else if (m.role == "assistant" && m.canLogEstimate && !m.error && m.text.isNotBlank()) {
                         // Offer to log a parsed estimate under normal assistant replies that contain macros.
                         val est = remember(m.text) { MacroParser.parse(m.text) }
                         if (est.hasAny) {
@@ -161,7 +166,20 @@ fun AiScreen(onOpenSettings: () -> Unit, modifier: Modifier = Modifier) {
                             Icon(Icons.Filled.Close, contentDescription = "Remove photo")
                         }
                     }
-                    PhotoWeightField(value = photoWeight, onValueChange = vm::setPhotoWeight)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        TrackerChip(photoMode == PhotoMode.FOOD, { vm.setPhotoMode(PhotoMode.FOOD) }, { Text("Food photo") })
+                        TrackerChip(photoMode == PhotoMode.MENU, { vm.setPhotoMode(PhotoMode.MENU) }, { Text("Menu photo") })
+                    }
+                    if (photoMode == PhotoMode.FOOD) {
+                        PhotoWeightField(value = photoWeight, onValueChange = vm::setPhotoWeight)
+                    } else {
+                        Text("Choose your menu goal", style = MaterialTheme.typography.labelMedium)
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            MenuGoal.entries.forEach { goal ->
+                                TrackerChip(menuGoal == goal, { vm.setMenuGoal(goal) }, { Text(goal.label) })
+                            }
+                        }
+                    }
                 }
             }
             Row(
@@ -194,7 +212,8 @@ fun AiScreen(onOpenSettings: () -> Unit, modifier: Modifier = Modifier) {
                         input = ""
                     },
                     enabled = (input.isNotBlank() || pendingImage != null) && !isStreaming &&
-                        (pendingImage == null || PhotoEstimateInput.validWeight(photoWeight))
+                        (pendingImage == null || if (photoMode == PhotoMode.MENU) menuGoal != null
+                            else PhotoEstimateInput.validWeight(photoWeight))
                 ) {
                     Icon(Icons.AutoMirrored.Filled.Send, contentDescription = "Send")
                 }

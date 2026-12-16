@@ -73,9 +73,11 @@ before release at the user’s request.
       Studio key; model access and quotas vary). Slices 1-3 (chat, vision, log-this) already shipped; these
       are further use cases. Photo weight input is built: optional grams beside the attachment,
       dot/comma decimals, validated before Send, included in the visible user message and cleared
-      when the attachment is removed/replaced/sent. Menu-photo workflow and a real-food model trial
-      remain. Debug build, 61 JVM tests and 12 emulator tests pass (three photo-input cases and
-      nine tool regressions). See [AI1_PLAN.md](AI1_PLAN.md). The key stays encrypted, never embedded.
+      when the attachment is removed/replaced/sent. Menu-photo assistance now requires an explicit
+      Cutting/Bulking choice per photo and keeps comparisons advisory, with no log/save actions.
+      A real-food model trial remains. Debug build, 65 JVM tests, 15 offline emulator tests and
+      two live synthetic-menu trials pass, 2026-12-16. See [AI1_PLAN.md](AI1_PLAN.md).
+      The key stays encrypted, never embedded.
 - [x] **AI-3: Read-only tools and daily context.** Reopened and verified at the user’s request,
       2026-12-16. Saved/CNF food search, OFF barcode lookup and selected-day historical goals/totals
       are wired through real function calls. Preserves provider metadata, validates arguments and

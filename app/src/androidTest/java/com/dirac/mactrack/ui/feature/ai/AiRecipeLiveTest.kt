@@ -1,6 +1,12 @@
 package com.dirac.mactrack.ui.feature.ai
 
 import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Paint
+import android.util.Base64
+import java.io.ByteArrayOutputStream
 import android.content.ContextWrapper
 import android.content.SharedPreferences
 import androidx.activity.ComponentActivity
@@ -139,6 +145,47 @@ class AiRecipeLiveTest {
         assertTrue(executedTools.contains("search_foods"))
         assertTrue(reply.text.replace(",", "").contains("1700"))
         assertTrue(reply.text.contains("143"))
+        runBlocking {
+            assertEquals(1, database.mealEntryDao().getAllOnce().size)
+            assertTrue(database.recipeDao().getAllRecipesOnce().isEmpty())
+            assertTrue(database.mealTemplateDao().getAllTemplatesOnce().isEmpty())
+        }
+    }
+
+    @Test fun liveMenuCuttingAdvice() = verifyMenuAdvice("Cutting")
+    @Test fun liveMenuBulkingAdvice() = verifyMenuAdvice("Bulking")
+
+    private fun verifyMenuAdvice(goal: String) {
+        // Synthetic printed menu tests vision/OCR and advisory behavior; it is not a real-food estimate.
+        val bitmap = Bitmap.createBitmap(1100, 700, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bitmap)
+        canvas.drawColor(Color.WHITE)
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.BLACK; textSize = 38f }
+        listOf("TEST MENU - Nutrition listed per dish", "Grilled Chicken Bowl: 420 kcal, 35 g protein",
+            "Double Burger: 980 kcal, 45 g protein", "Veggie Soup: 180 kcal, 8 g protein").forEachIndexed { index, line ->
+            canvas.drawText(line, 35f, 100f + index * 100f, paint)
+        }
+        val bytes = ByteArrayOutputStream()
+        bitmap.compress(Bitmap.CompressFormat.PNG, 100, bytes)
+        bitmap.recycle()
+        val image = "data:image/png;base64," + Base64.encodeToString(bytes.toByteArray(), Base64.NO_WRAP)
+        compose.runOnIdle { vm.attachImage(image) }
+        compose.onNodeWithText("Menu photo").performClick()
+        compose.onNodeWithText(goal).performClick()
+        compose.onNodeWithContentDescription("Send").performClick()
+        compose.waitUntil(timeoutMillis = 120_000) {
+            vm.messages.value.any { it.role == "assistant" && it.text.isNotBlank() } && !vm.isStreaming.value
+        }
+        val reply = vm.messages.value.last()
+        assertFalse("Menu trial failed: ${reply.text}", reply.error)
+        assertFalse(reply.canLogEstimate)
+        assertNull(reply.build)
+        assertTrue(vm.messages.value.first().text.contains("Menu photo goal: $goal."))
+        val answer = reply.text.lowercase()
+        assertTrue(answer.contains("chicken") || answer.contains("burger") || answer.contains("soup"))
+        assertTrue(answer.contains("420") || answer.contains("980") || answer.contains("180"))
+        compose.onNodeWithText("Log this").assertDoesNotExist()
+        compose.onNodeWithText("Save as recipe").assertDoesNotExist()
         runBlocking {
             assertEquals(1, database.mealEntryDao().getAllOnce().size)
             assertTrue(database.recipeDao().getAllRecipesOnce().isEmpty())

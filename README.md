@@ -48,7 +48,8 @@ Package: `com.dirac.mactrack` · Status: active development (pre-1.0).
 - **Micronutrients** — tracks sodium, potassium, fibre, and caffeine alongside the core macros.
 - **AI assistant (optional)** — a chat tab, powered by your own Gemini API key, that estimates a
   food's macros from a description or photo (with an optional weighed amount in grams) and can turn an ingredient list into a saved recipe or
-  meal. Fully optional; the app works without it. See "Gemini API key" below.
+  meal. Menu photos can be compared for an explicit Cutting or Bulking preference, without automatic
+  logging. Fully optional; the app works without it. See "Gemini API key" below.
 - **Backup** — export all your data to a JSON file you control, and import it back on any device.
 - **Personalisation** — light / dark / system theme, a choice of start screen, an optional daily log
   reminder, and a profile with an emoji or photo avatar.

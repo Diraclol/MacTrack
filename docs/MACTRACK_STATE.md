@@ -75,10 +75,10 @@ skips; XML evidence is under `build/verification/checkpoint-20261216/results/`.
 AI-3 is complete at the user’s request: read-only food search, OFF barcode lookup and selected-day
 goals/totals now use real function calls. Nine tool regressions and three live Gemini UI tests
 pass, alongside 57 JVM tests. Privacy disclosures are updated. See [AI3_PLAN.md](AI3_PLAN.md).
-AI-1 photo-weight input is in progress: optional grams travel with an attached photo, with
-positive finite-value validation and attachment-scoped state. Build, 61 JVM tests and 12 emulator
-tests pass. See [AI1_PLAN.md](AI1_PLAN.md). Menu-photo assistance and a real-food
-model trial remain. Accounts and localisation remain deferred. AI-4 is complete with
+AI-1 photo-weight and menu workflows are built. Menu photos require a fresh Cutting/Bulking
+choice and yield advisory replies without log/save actions. All 65 JVM tests, 15 offline emulator
+tests and two live synthetic-menu trials pass. See [AI1_PLAN.md](AI1_PLAN.md). A real-food model
+accuracy trial and menu-control visual review remain. Accounts and localisation remain deferred. AI-4 is complete with
 the free Gemini 3.5 Flash-Lite model; Neon can be evaluated when project quota is available. Instrumented Food Log coverage is complete. Scheduled after the public
 release — accounts, roles, a shared food database, and cloud sync on Supabase
 ([SUPABASE_PLAN.md](SUPABASE_PLAN.md)). iOS (Compose Multiplatform) and French localisation are later

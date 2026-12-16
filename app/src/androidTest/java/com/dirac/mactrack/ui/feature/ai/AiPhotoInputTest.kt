@@ -18,6 +18,8 @@ import androidx.room.Room
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import com.dirac.mactrack.data.AppDatabase
+import com.dirac.mactrack.data.ai.MenuGoal
+import com.dirac.mactrack.data.ai.PhotoMode
 import com.dirac.mactrack.data.ai.AiClient
 import com.dirac.mactrack.data.ai.AiSettingsStore
 import com.dirac.mactrack.data.ai.recipe.IngredientResolver
@@ -102,6 +104,46 @@ class AiPhotoInputTest {
         compose.onNodeWithContentDescription("Remove photo").performClick()
         compose.onNodeWithText("Food weight (g, optional)").assertDoesNotExist()
         compose.runOnIdle { assertEquals("", vm.photoWeight.value); assertNull(vm.pendingImage.value) }
+    }
+
+    @Test fun menuRequiresGoalAndNeverUsesStaleFoodWeight() {
+        compose.onNodeWithText("Food weight (g, optional)").performTextInput("200")
+        compose.onNodeWithText("Menu photo").performClick()
+        compose.onNodeWithText("Food weight (g, optional)").assertDoesNotExist()
+        compose.onNodeWithContentDescription("Send").assertIsNotEnabled()
+        compose.runOnIdle {
+            assertEquals("", vm.photoWeight.value)
+            vm.send("")
+            assertTrue(vm.messages.value.isEmpty())
+        }
+    }
+
+    @Test fun menuSubmissionCapturesGoalAndDisablesEstimateActions() {
+        compose.onNodeWithText("Menu photo").performClick()
+        compose.onNodeWithText("Cutting").performClick()
+        compose.onNodeWithContentDescription("Send").performClick()
+        compose.waitUntil(10_000) { vm.messages.value.isNotEmpty() && !vm.isStreaming.value }
+        compose.runOnIdle {
+            assertTrue(vm.messages.value.first().text.contains("Menu photo goal: Cutting."))
+            assertEquals(photo, vm.messages.value.first().imageDataUrl)
+            assertFalse(vm.messages.value.last().canLogEstimate)
+            assertNull(vm.messages.value.last().build)
+            assertNull(vm.menuGoal.value)
+            assertEquals(PhotoMode.FOOD, vm.photoMode.value)
+        }
+        runBlocking { assertTrue(db.mealEntryDao().getAllOnce().isEmpty()) }
+    }
+
+    @Test fun replacingPhotoRequiresFreshMenuChoice() {
+        compose.onNodeWithText("Menu photo").performClick()
+        compose.onNodeWithText("Bulking").performClick()
+        compose.runOnIdle {
+            vm.attachImage(photo)
+            assertEquals(PhotoMode.FOOD, vm.photoMode.value)
+            assertNull(vm.menuGoal.value)
+        }
+        compose.onNodeWithText("Menu photo").performClick()
+        compose.onNodeWithContentDescription("Send").assertIsNotEnabled()
     }
 
     @Test fun sendingPhotoIncludesWeightAndClearsAttachmentWithoutLogging() {

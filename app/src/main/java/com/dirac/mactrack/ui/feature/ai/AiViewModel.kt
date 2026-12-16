@@ -10,6 +10,9 @@ import com.dirac.mactrack.MacTrackApplication
 import com.dirac.mactrack.data.ai.AssistantConversation
 import com.dirac.mactrack.data.ai.AssistantToolRunner
 import com.dirac.mactrack.data.ai.AssistantTools
+import com.dirac.mactrack.data.ai.MenuGoal
+import com.dirac.mactrack.data.ai.MenuPhotoInput
+import com.dirac.mactrack.data.ai.PhotoMode
 import com.dirac.mactrack.data.ai.PhotoEstimateInput
 import com.dirac.mactrack.data.ai.AiClient
 import com.dirac.mactrack.data.ai.AiSettingsStore
@@ -39,7 +42,8 @@ data class UiMessage(
     val error: Boolean = false,
     val imageDataUrl: String? = null,
     // When set, this assistant message is a resolved recipe/meal awaiting the user's Save tap (AI-4).
-    val build: BuildPreview? = null
+    val build: BuildPreview? = null,
+    val canLogEstimate: Boolean = true
 )
 
 // Tool results are bounded read-only data; only explicit review flows write foods/logs.
@@ -110,14 +114,34 @@ class AiViewModel(
     private val _photoWeight = MutableStateFlow("")
     val photoWeight: StateFlow<String> = _photoWeight.asStateFlow()
 
+    private val _photoMode = MutableStateFlow(PhotoMode.FOOD)
+    val photoMode: StateFlow<PhotoMode> = _photoMode.asStateFlow()
+    private val _menuGoal = MutableStateFlow<MenuGoal?>(null)
+    val menuGoal: StateFlow<MenuGoal?> = _menuGoal.asStateFlow()
+
+    fun setPhotoMode(mode: PhotoMode) {
+        if (_pendingImage.value != null && mode != _photoMode.value) {
+            _photoMode.value = mode
+            _photoWeight.value = ""
+            _menuGoal.value = null
+        }
+    }
+    fun setMenuGoal(goal: MenuGoal) {
+        if (_pendingImage.value != null && _photoMode.value == PhotoMode.MENU) _menuGoal.value = goal
+    }
+
     fun setPhotoWeight(text: String) { if (_pendingImage.value != null) _photoWeight.value = text }
     fun attachImage(dataUrl: String) {
         _photoWeight.value = ""
+        _photoMode.value = PhotoMode.FOOD
+        _menuGoal.value = null
         _pendingImage.value = dataUrl
     }
     fun clearPendingImage() {
         _pendingImage.value = null
         _photoWeight.value = ""
+        _photoMode.value = PhotoMode.FOOD
+        _menuGoal.value = null
     }
 
     val baseUrl: StateFlow<String> = settings.baseUrl
@@ -139,8 +163,15 @@ class AiViewModel(
         if ((trimmed.isEmpty() && image == null) || _isStreaming.value) return
 
         val weight = _photoWeight.value
-        if (image != null && !PhotoEstimateInput.validWeight(weight)) return
-        val userText = if (image != null) PhotoEstimateInput.prompt(trimmed, weight) else trimmed
+        val isMenu = image != null && _photoMode.value == PhotoMode.MENU
+        val goal = _menuGoal.value
+        if (isMenu && goal == null) return
+        if (image != null && !isMenu && !PhotoEstimateInput.validWeight(weight)) return
+        val userText = when {
+            isMenu -> MenuPhotoInput.prompt(trimmed, goal!!)
+            image != null -> PhotoEstimateInput.prompt(trimmed, weight)
+            else -> trimmed
+        }
 
         add(UiMessage(nextId++, "user", userText, imageDataUrl = image))
         clearPendingImage()
@@ -149,7 +180,7 @@ class AiViewModel(
             add(ChatMessage("system", SYSTEM_PROMPT))
             _messages.value.forEach { add(ChatMessage(it.role, it.text, it.imageDataUrl)) }
         }
-        val assistantId = add(UiMessage(nextId++, "assistant", ""))
+        val assistantId = add(UiMessage(nextId++, "assistant", "", canLogEstimate = !isMenu))
 
         val key = settings.apiKey()
         val url = baseUrl.value
@@ -173,7 +204,7 @@ class AiViewModel(
                     }
                 )
                 // Read the reply as a recipe/meal build request if it is one; else it's a normal message.
-                val request = RecipeRequestParser.parse(raw)
+                val request = if (isMenu) null else RecipeRequestParser.parse(raw)
                 if (request != null) {
                     val preview = builder.preview(request)
                     _messages.value = _messages.value.map {
