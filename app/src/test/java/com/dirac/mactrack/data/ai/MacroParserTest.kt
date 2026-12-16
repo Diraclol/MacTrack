@@ -8,6 +8,35 @@ import org.junit.Test
 // The best-effort macro extractor behind the AI "Log this" action. These lock down the common reply
 // shapes; the review dialog handles anything it misses, so exactness isn't required, only the usual cases.
 class MacroParserTest {
+    @Test fun realFruitReplyUsesMidpointsAndRetainsRanges() {
+        val e = MacroParser.parse("""
+            Mixed Fruit Salad (417 g total)
+            * **Calories:** 165–200 kcal
+            * **Protein:** 1.5–3.0 g
+            * **Carbs:** 38–46 g
+            * **Fat:** 0.5–1.5 g
+        """.trimIndent())
+        assertEquals(182.5, e.calories, 0.0)
+        assertEquals(2.25, e.protein, 0.0)
+        assertEquals(42.0, e.carb, 0.0)
+        assertEquals(1.0, e.fat, 0.0)
+        assertEquals(listOf("Calories: 165–200 kcal", "Protein: 1.5–3.0 g", "Carbs: 38–46 g", "Fat: 0.5–1.5 g"), e.originalRanges)
+    }
+
+    @Test fun supportsRangeSeparatorsWithoutTreatingPortionNumbersAsNutrition() {
+        for (separator in listOf("-", "—", " to ")) {
+            val e = MacroParser.parse("Calories for 417 g are approximate\nCalories: 100${separator}200 kcal for 1 plate\nProtein: 0 g\nProtein: 99 g")
+            assertEquals(150.0, e.calories, 0.0)
+            assertEquals(0.0, e.protein, 0.0)
+            assertEquals(1, e.originalRanges.size)
+        }
+    }
+
+    @Test fun rejectsReversedRangesAndKeepsExactValuesWithoutRangeNotice() {
+        val e = MacroParser.parse("Calories: 200–100 kcal\nCalories: 180 kcal\nProtein: 12 g")
+        assertEquals(180.0, e.calories, 0.0)
+        assertTrue(e.originalRanges.isEmpty())
+    }
 
     @Test
     fun parsesStandardBulletList() {

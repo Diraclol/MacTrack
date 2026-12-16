@@ -252,7 +252,7 @@ internal fun PhotoWeightField(value: String, onValueChange: (String) -> Unit) {
 }
 
 @Composable
-private fun LogReviewDialog(
+internal fun LogReviewDialog(
     estimate: MacroParser.Estimate,
     onDismiss: () -> Unit,
     onConfirm: (String, Double, Double, Double, Double) -> Unit
@@ -267,6 +267,10 @@ private fun LogReviewDialog(
         title = { Text("Log to today") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (estimate.originalRanges.isNotEmpty()) {
+                    Text("Ranges use their midpoints below. Review and edit before logging.")
+                    Text(estimate.originalRanges.joinToString("\n"), style = MaterialTheme.typography.bodySmall)
+                }
                 OutlinedTextField(
                     value = name,
                     onValueChange = { name = it },
