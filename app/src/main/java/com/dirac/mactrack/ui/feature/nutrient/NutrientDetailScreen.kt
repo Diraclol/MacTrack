@@ -17,8 +17,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material3.Card
-import androidx.compose.material3.FilterChip
+import com.dirac.mactrack.ui.common.TrackerPanel
+import com.dirac.mactrack.ui.common.TrackerChip
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -120,7 +120,7 @@ fun NutrientDetailScreen(nutrientKey: String, onBack: () -> Unit = {}, modifier:
         }
 
         item {
-            Card(modifier = Modifier.fillMaxWidth()) {
+            TrackerPanel(modifier = Modifier.fillMaxWidth()) {
                 Column(modifier = Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text("Today", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Text("${fmt(todayTotal)} ${spec.unit}", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
@@ -144,13 +144,13 @@ fun NutrientDetailScreen(nutrientKey: String, onBack: () -> Unit = {}, modifier:
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 NUTRIENT_PERIODS.forEach { p ->
-                    FilterChip(selected = period == p, onClick = { period = p }, label = { Text(p.label) })
+                    TrackerChip(selected = period == p, onClick = { period = p }, label = { Text(p.label) })
                 }
             }
         }
         item { Text("Daily total", style = MaterialTheme.typography.titleSmall) }
         item {
-            Card(modifier = Modifier.fillMaxWidth()) {
+            TrackerPanel(modifier = Modifier.fillMaxWidth()) {
                 Box(modifier = Modifier.fillMaxWidth().height(180.dp).padding(16.dp)) {
                     NutrientBarChart(series = series, target = spec.target, color = spec.color, modifier = Modifier.fillMaxSize())
                 }
@@ -168,12 +168,14 @@ fun NutrientDetailScreen(nutrientKey: String, onBack: () -> Unit = {}, modifier:
             }
         } else {
             items(items = contributors, key = { it.first }) { (name, amount) ->
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Text(name, style = MaterialTheme.typography.bodyMedium)
-                    Text("${fmt(amount)} ${spec.unit}", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                TrackerPanel(Modifier.fillMaxWidth()) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(12.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Text(name, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+                        Text("${fmt(amount)} ${spec.unit}", style = MaterialTheme.typography.titleSmall)
+                    }
                 }
             }
         }
@@ -184,14 +186,12 @@ fun NutrientDetailScreen(nutrientKey: String, onBack: () -> Unit = {}, modifier:
 // = filled accent + white label; unselected = outlined. Text ellipsises rather than wrapping.
 @Composable
 private fun NutrientChip(label: String, selected: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
-    val shape = RoundedCornerShape(10.dp)
-    val bg = if (selected) MaterialTheme.colorScheme.primary else Color.Transparent
-    val fg = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface
-    val borderColor = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline
+    val shape = MaterialTheme.shapes.medium
+    val bg = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainer
+    val fg = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface
     Box(
         modifier = modifier
             .clip(shape)
-            .border(1.dp, borderColor, shape)
             .background(bg)
             .clickable { onClick() }
             .padding(vertical = 8.dp, horizontal = 6.dp),

@@ -1,0 +1,193 @@
+package com.dirac.mactrack.ui.feature.today
+
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.click
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.isDialog
+import androidx.compose.ui.test.junit4.createEmptyComposeRule
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeLeft
+import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.room.Room
+import androidx.test.core.app.ActivityScenario
+import androidx.test.core.app.ApplicationProvider
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.dirac.mactrack.data.AppDatabase
+import com.dirac.mactrack.data.entity.Goal
+import com.dirac.mactrack.data.entity.MealEntry
+import com.dirac.mactrack.data.cnf.CnfRepository
+import com.dirac.mactrack.data.repository.FoodRepository
+import com.dirac.mactrack.data.repository.GoalRepository
+import com.dirac.mactrack.data.repository.MealEntryRepository
+import com.dirac.mactrack.data.session.LogDateStore
+import com.dirac.mactrack.ui.theme.MacTrackTheme
+import org.junit.Rule
+import org.junit.Before
+import org.junit.After
+import org.junit.Test
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertEquals
+import org.junit.runner.RunWith
+import java.time.DayOfWeek.SUNDAY
+import java.time.LocalDate
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.time.temporal.TemporalAdjusters.previousOrSame
+import java.util.Locale
+import kotlinx.coroutines.runBlocking
+
+@RunWith(AndroidJUnit4::class)
+class TodayScreenTest {
+    @get:Rule
+    val compose = createEmptyComposeRule()
+
+    private val startDate = LocalDate.now().with(previousOrSame(SUNDAY))
+    private lateinit var database: AppDatabase
+    private var scenario: ActivityScenario<ComponentActivity>? = null
+
+    @Before
+    fun launchFoodLog() {
+        val dateStore = LogDateStore().apply { set(startDate) }
+        database = Room.inMemoryDatabaseBuilder(
+            ApplicationProvider.getApplicationContext(),
+            AppDatabase::class.java
+        ).build()
+        runBlocking {
+            database.goalDao().upsert(Goal(
+                calorieGoal = 2100.0, proteinGoalG = 145.0,
+                carbGoalG = 225.0, fatGoalG = 68.0,
+                createdAt = startDate.atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
+            ))
+            database.mealEntryDao().insert(MealEntry(
+                id = "test-yogurt", date = startDate.toString(), timeMinutes = 480,
+                foodName = "Greek yogurt", amount = 1.0, calories = 250.0,
+                proteinG = 45.0, carbG = 30.0, fatG = 6.0,
+                sourceType = "quick", unitLabel = "serving"
+            ))
+        }
+        scenario = ActivityScenario.launch(ComponentActivity::class.java).also { launched ->
+            launched.onActivity { activity ->
+                activity.setContent {
+                    viewModel<MealLogViewModel> {
+                        MealLogViewModel(
+                            MealEntryRepository(database.mealEntryDao()),
+                            GoalRepository(database.goalDao()),
+                            CnfRepository(activity.applicationContext),
+                            FoodRepository(database.foodItemDao()),
+                            dateStore
+                        )
+                    }
+                    MacTrackTheme {
+                        TodayScreen(onOpenSearch = {}, onOpenEntry = {})
+                    }
+                }
+            }
+
+        }
+    }
+
+    @After
+    fun closeFoodLog() {
+        scenario?.close()
+        if (::database.isInitialized) database.close()
+    }
+
+    @Test
+    fun tappingDayInStripUpdatesDateHeader() {
+        val targetDate = startDate.plusDays(1)
+        val headerFormat = DateTimeFormatter.ofPattern("EEEE, MMMM d", Locale.getDefault())
+        val startHeader = startDate.format(headerFormat).uppercase()
+        val targetHeader = targetDate.format(headerFormat).uppercase()
+
+        compose.onNodeWithText(startHeader).assertIsDisplayed()
+        compose.onNode(hasClickAction() and hasText(targetDate.dayOfMonth.toString()))
+            .performTouchInput { click() }
+        compose.onNodeWithText(targetHeader).assertIsDisplayed()
+        compose.onNodeWithText(startHeader).assertDoesNotExist()
+    }
+
+    @Test
+    fun totalsModesShowRemainingLoggedAndConsumedValues() {
+        compose.waitUntil(timeoutMillis = 10_000) {
+            compose.onAllNodesWithText("1850 left").fetchSemanticsNodes().isNotEmpty()
+        }
+        compose.onNodeWithText("1850 left").assertIsDisplayed()
+        compose.onNodeWithText("Logged").performClick()
+        compose.onNodeWithText("250/2100").assertIsDisplayed()
+        compose.onNodeWithText("1850 left").assertDoesNotExist()
+        compose.onNodeWithText("Rings").performClick()
+        compose.onNodeWithText("45").assertIsDisplayed()
+        compose.onNodeWithText("250/2100").assertDoesNotExist()
+        compose.onNodeWithText("Remaining").performClick()
+        compose.onNodeWithText("1850 left").assertIsDisplayed()
+    }
+
+    @Test
+    fun swipingRevealsDeleteAndConfirmationRemovesEntry() {
+        compose.waitUntil(timeoutMillis = 10_000) {
+            compose.onAllNodesWithText("Greek yogurt").fetchSemanticsNodes().isNotEmpty()
+        }
+        compose.onNodeWithText("Greek yogurt").performTouchInput {
+            swipeLeft(durationMillis = 300)
+        }
+        compose.onNodeWithText("Greek yogurt").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Delete Greek yogurt")
+            .assertIsDisplayed().assertIsEnabled().performClick()
+        compose.waitUntil(timeoutMillis = 10_000) {
+            compose.onAllNodesWithText("Greek yogurt").fetchSemanticsNodes().isEmpty()
+        }
+        compose.onNodeWithText("2100 left").assertIsDisplayed()
+        assertNull(runBlocking { database.mealEntryDao().getById("test-yogurt") })
+    }
+
+    @Test
+    fun editingTwoDecimalAmountReplacesItOnFirstDigit() {
+        runBlocking {
+            val entry = requireNotNull(database.mealEntryDao().getById("test-yogurt"))
+            database.mealEntryDao().insert(entry.copy(amount = 1.25))
+        }
+        compose.waitUntil(timeoutMillis = 10_000) {
+            compose.onAllNodesWithText("1.25 serving", substring = true)
+                .fetchSemanticsNodes().isNotEmpty()
+        }
+        compose.onNodeWithText("Greek yogurt").performClick()
+        compose.onNode(hasText("2") and hasAnyAncestor(isDialog())).performClick()
+        compose.onNodeWithText("Done").performClick()
+        compose.waitUntil(timeoutMillis = 10_000) {
+            compose.onAllNodesWithText("Done").fetchSemanticsNodes().isEmpty()
+        }
+        val saved = runBlocking { database.mealEntryDao().getById("test-yogurt") }
+        assertEquals(2.0, requireNotNull(saved).amount, 0.0)
+        assertEquals(400.0, saved.calories, 0.0)
+    }
+
+    @Test
+    fun selectingHistoricalDayUsesItsGoalInsteadOfTheNewestGoal() {
+        val nextDate = startDate.plusDays(1)
+        runBlocking {
+            database.goalDao().upsert(Goal(
+                calorieGoal = 2600.0, proteinGoalG = 160.0,
+                carbGoalG = 300.0, fatGoalG = 80.0,
+                createdAt = nextDate.atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
+            ))
+        }
+        compose.onNode(hasClickAction() and hasText(nextDate.dayOfMonth.toString())).performClick()
+        compose.waitUntil(timeoutMillis = 10_000) {
+            compose.onAllNodesWithText("2600 left").fetchSemanticsNodes().isNotEmpty()
+        }
+        compose.onNode(hasClickAction() and hasText(startDate.dayOfMonth.toString())).performClick()
+        compose.waitUntil(timeoutMillis = 10_000) {
+            compose.onAllNodesWithText("1850 left").fetchSemanticsNodes().isNotEmpty()
+        }
+        compose.onNodeWithText("1850 left").assertIsDisplayed()
+    }
+}

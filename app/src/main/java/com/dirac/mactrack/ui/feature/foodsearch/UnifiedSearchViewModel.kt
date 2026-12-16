@@ -10,6 +10,7 @@ import com.dirac.mactrack.MacTrackApplication
 import com.dirac.mactrack.data.builder.IngredientBuilderRepository
 import com.dirac.mactrack.data.cart.CartItem
 import com.dirac.mactrack.data.cart.CartRepository
+import com.dirac.mactrack.data.cart.toCartItem
 import com.dirac.mactrack.data.cnf.CnfFood
 import com.dirac.mactrack.data.cnf.CnfRepository
 import com.dirac.mactrack.data.entity.FoodItem
@@ -19,7 +20,7 @@ import com.dirac.mactrack.data.entity.Recipe
 import com.dirac.mactrack.data.food.asFoodItem
 import com.dirac.mactrack.data.food.cnfFoodDetail
 import com.dirac.mactrack.data.food.foodItemDetail
-import com.dirac.mactrack.data.food.stagePortion
+import com.dirac.mactrack.data.food.PortionUnit
 import com.dirac.mactrack.data.off.OffProduct
 import com.dirac.mactrack.data.off.OpenFoodFactsRepository
 import com.dirac.mactrack.data.repository.FoodRepository
@@ -27,8 +28,12 @@ import com.dirac.mactrack.data.repository.MealEntryRepository
 import com.dirac.mactrack.data.repository.MealTemplateRepository
 import com.dirac.mactrack.data.repository.RecipeRepository
 import com.dirac.mactrack.data.session.LogDateStore
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancelChildren
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -93,9 +98,14 @@ class UnifiedSearchViewModel(
     val searchingBranded: StateFlow<Boolean> = _searchingBranded.asStateFlow()
     private var brandedJob: Job? = null
 
-    val cartCount: StateFlow<Int> = cartRepository.items
-        .map { it.size }
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), 0)
+    val cartItems = cartRepository.items
+    private val queueLoadScope = CoroutineScope(
+        viewModelScope.coroutineContext + SupervisorJob(viewModelScope.coroutineContext[Job])
+    )
+    private val _pendingAdds = MutableStateFlow(0)
+    val pendingAdds = _pendingAdds.asStateFlow()
+    private val _loggingCart = MutableStateFlow(false)
+    val loggingCart = _loggingCart.asStateFlow()
 
     // How many ingredients are in the shared draft, for the picker-mode "Done (N)" button.
     val builderCount: StateFlow<Int> = ingredientBuilder.items
@@ -138,19 +148,40 @@ class UnifiedSearchViewModel(
     }
 
     fun addToCart(source: String, id: String) {
-        viewModelScope.launch {
-            val detail = withContext(Dispatchers.IO) {
-                when (source) {
-                    "cnf" -> cnfRepository.getFood(id.toIntOrNull() ?: -1)?.let { cnfFoodDetail(it, cnfRepository.measures(it.code)) }
-                    "custom" -> foodRepository.getFood(id)?.let { foodItemDetail(it) }
-                    "branded" -> openFoodFactsRepository.lookup(id)
-                    else -> null
-                }
-            } ?: return@launch
+        queueFoods {
+            val detail = when (source) {
+                "cnf" -> cnfRepository.getFood(id.toIntOrNull() ?: -1)?.let { cnfFoodDetail(it, cnfRepository.measures(it.code)) }
+                "custom" -> foodRepository.getFood(id)?.let { foodItemDetail(it) }
+                "branded" -> openFoodFactsRepository.lookup(id)
+                else -> null
+            } ?: return@queueFoods emptyList()
             val unit = detail.units.find { it.label == detail.defaultUnitLabel }
-                ?: detail.units.firstOrNull() ?: return@launch
-            val staged = stagePortion(detail.defaultAmount, unit)
-            cartRepository.add(CartItem(name = detail.name, quantity = staged.quantity, amount = detail.defaultAmount, unit = staged.unit, nutrients = staged.nutrients, sourceType = source, sourceId = id, unitLabel = unit.label))
+                ?: detail.units.firstOrNull() ?: return@queueFoods emptyList()
+            listOf(detail.toCartItem(detail.defaultAmount, unit, source, id))
+        }
+    }
+
+    fun addRecentToCart(entry: MealEntry) {
+        if (!_loggingCart.value) cartRepository.add(entry.toCartItem())
+    }
+
+    fun updateCartPortion(id: String, amount: Double, unit: PortionUnit) {
+        if (!_loggingCart.value) cartRepository.updatePortion(id, amount, unit)
+    }
+
+    fun removeCartItem(id: String) {
+        if (!_loggingCart.value) cartRepository.remove(id)
+    }
+
+    private fun queueFoods(load: suspend () -> List<CartItem>) {
+        if (_loggingCart.value) return
+        _pendingAdds.value++
+        queueLoadScope.launch {
+            try {
+                cartRepository.addAll(withContext(Dispatchers.IO) { load() })
+            } finally {
+                _pendingAdds.value--
+            }
         }
     }
 
@@ -177,23 +208,13 @@ class UnifiedSearchViewModel(
     // Add every food in a saved meal to the cart (each staged at the meal's recorded servings),
     // so meals flow through the same cart -> Log path as individual foods.
     fun addTemplateToCart(templateId: String) {
-        viewModelScope.launch {
-            withContext(Dispatchers.IO) {
-                val items = mealTemplateRepository.getItems(templateId)
-                items.forEach { item ->
-                    val food = foodRepository.getFood(item.foodId) ?: return@forEach
-                    val detail = foodItemDetail(food)
-                    val unit = detail.units.find { it.label == detail.defaultUnitLabel }
-                        ?: detail.units.firstOrNull() ?: return@forEach
-                    val staged = stagePortion(item.amount, unit)
-                    cartRepository.add(
-                        CartItem(
-                            name = detail.name, quantity = staged.quantity, amount = item.amount,
-                            unit = staged.unit, nutrients = staged.nutrients,
-                            sourceType = "custom", sourceId = food.id, unitLabel = unit.label
-                        )
-                    )
-                }
+        queueFoods {
+            mealTemplateRepository.getItems(templateId).mapNotNull { item ->
+                val food = foodRepository.getFood(item.foodId) ?: return@mapNotNull null
+                val detail = foodItemDetail(food)
+                val unit = detail.units.find { it.label == detail.defaultUnitLabel }
+                    ?: detail.units.firstOrNull() ?: return@mapNotNull null
+                detail.toCartItem(item.amount, unit, "custom", food.id)
             }
         }
     }
@@ -214,28 +235,37 @@ class UnifiedSearchViewModel(
         }
     }
 
-    fun logCart(onDone: () -> Unit) {
+    fun logCart(onDone: () -> Unit, onFailure: () -> Unit) {
         val items = cartRepository.items.value
-        if (items.isEmpty()) return
+        if (items.isEmpty() || _loggingCart.value || _pendingAdds.value > 0) return
+        _loggingCart.value = true
         viewModelScope.launch {
             val now = LocalTime.now()
             val tm = now.hour * 60 + now.minute
             val date = logDateStore.current().toString()
-            items.forEach { ci ->
-                mealEntryRepository.logEntry(
-                    MealEntry(
-                        date = date, timeMinutes = tm, foodName = ci.name,
-                        amount = ci.amount, quantity = ci.quantity, unit = ci.unit,
-                        calories = ci.nutrients.kcal, proteinG = ci.nutrients.protein, carbG = ci.nutrients.carb, fatG = ci.nutrients.fat,
-                        fiberG = ci.nutrients.fiber, sugarG = ci.nutrients.sugar, satFatG = ci.nutrients.satFat,
-                        sodiumMg = ci.nutrients.sodium, potassiumMg = ci.nutrients.potassium, cholesterolMg = ci.nutrients.cholesterol,
-                        caffeineMg = ci.nutrients.caffeine,
-                        sourceType = ci.sourceType, sourceId = ci.sourceId, unitLabel = ci.unitLabel,
-                        updatedAt = System.currentTimeMillis()
-                    )
+            val entries = items.map { ci ->
+                MealEntry(
+                    id = ci.id, date = date, timeMinutes = tm, foodName = ci.name,
+                    amount = ci.amount, quantity = ci.quantity, unit = ci.unit,
+                    calories = ci.nutrients.kcal, proteinG = ci.nutrients.protein, carbG = ci.nutrients.carb, fatG = ci.nutrients.fat,
+                    fiberG = ci.nutrients.fiber, sugarG = ci.nutrients.sugar, satFatG = ci.nutrients.satFat,
+                    sodiumMg = ci.nutrients.sodium, potassiumMg = ci.nutrients.potassium, cholesterolMg = ci.nutrients.cholesterol,
+                    caffeineMg = ci.nutrients.caffeine,
+                    sourceType = ci.sourceType, sourceId = ci.sourceId, unitLabel = ci.unitLabel,
+                    updatedAt = System.currentTimeMillis()
                 )
             }
-            cartRepository.clear()
+            try {
+                mealEntryRepository.logEntries(entries)
+                cartRepository.clear()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                onFailure()
+                return@launch
+            } finally {
+                _loggingCart.value = false
+            }
             onDone()
         }
     }
@@ -249,6 +279,8 @@ class UnifiedSearchViewModel(
         }
     }
     fun discardCart() {
+        if (_loggingCart.value) return
+        queueLoadScope.coroutineContext.cancelChildren()
         cartRepository.clear()
     }
 }

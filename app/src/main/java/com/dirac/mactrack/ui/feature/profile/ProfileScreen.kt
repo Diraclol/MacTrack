@@ -16,7 +16,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Card
+import com.dirac.mactrack.ui.common.TrackerPanel
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -149,7 +149,7 @@ fun ProfileScreen(onBack: () -> Unit = {}, onReassessGoals: () -> Unit = {}, mod
             }
         } else {
             item {
-                Card(modifier = Modifier.fillMaxWidth()) {
+                TrackerPanel(modifier = Modifier.fillMaxWidth()) {
                     Column(Modifier.padding(vertical = 4.dp)) {
                         InfoRow("Sex", pretty(p.sex))
                         InfoRow("Age", "${p.age}")
@@ -159,7 +159,7 @@ fun ProfileScreen(onBack: () -> Unit = {}, onReassessGoals: () -> Unit = {}, mod
                 }
             }
             item {
-                Card(modifier = Modifier.fillMaxWidth().clickable { showBodyFatDialog = true }) {
+                TrackerPanel(modifier = Modifier.fillMaxWidth().clickable { showBodyFatDialog = true }) {
                     Column(Modifier.padding(vertical = 4.dp)) {
                         InfoRow(
                             "Body fat",
@@ -170,7 +170,7 @@ fun ProfileScreen(onBack: () -> Unit = {}, onReassessGoals: () -> Unit = {}, mod
                 }
             }
             item {
-                Card(modifier = Modifier.fillMaxWidth().clickable { onReassessGoals() }) {
+                TrackerPanel(modifier = Modifier.fillMaxWidth().clickable { onReassessGoals() }) {
                     Column(Modifier.padding(vertical = 4.dp)) {
                         InfoRow("Activity", pretty(p.activityLevel))
                         InfoRow("Goal", pretty(p.goalType))

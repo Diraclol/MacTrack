@@ -4,7 +4,9 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -32,15 +34,20 @@ import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledTonalIconButton
+import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -57,15 +64,18 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.dirac.mactrack.data.food.foodIcon
 import com.dirac.mactrack.ui.common.CreateMenuItem
 import com.dirac.mactrack.ui.common.EmptyHint
+import com.dirac.mactrack.ui.common.FoodThumbnail
 import kotlin.math.roundToInt
 
-private fun servingText(amount: Double): String =
-    if (amount % 1.0 == 0.0) amount.toInt().toString() else amount.toString()
+internal fun servingText(amount: Double): String =
+    if (amount.isFinite()) java.math.BigDecimal.valueOf(amount).stripTrailingZeros().toPlainString()
+    else amount.toString()
 
 private val TABS = listOf("All", "Foods", "Meals", "Recipes", "Quick")
 
@@ -89,7 +99,10 @@ fun UnifiedSearchScreen(
     val common by viewModel.common.collectAsState()
     val branded by viewModel.branded.collectAsState()
     val searchingBranded by viewModel.searchingBranded.collectAsState()
-    val cartCount by viewModel.cartCount.collectAsState()
+    val cartItems by viewModel.cartItems.collectAsState()
+    val pendingAdds by viewModel.pendingAdds.collectAsState()
+    val loggingCart by viewModel.loggingCart.collectAsState()
+    val cartCount = cartItems.size
     val builderCount by viewModel.builderCount.collectAsState()
     val recent by viewModel.recent.collectAsState()
     val savedFoods by viewModel.savedFoods.collectAsState()
@@ -106,26 +119,32 @@ fun UnifiedSearchScreen(
     var tab by remember { mutableStateOf(0) }
     var showDiscardDialog by remember { mutableStateOf(false) }
     var showCreate by remember { mutableStateOf(false) }
+    var showQueue by remember { mutableStateOf(false) }
+    var showLogError by remember { mutableStateOf(false) }
+    val canLog = cartCount > 0 && pendingAdds == 0 && !loggingCart
+    fun logQueue() = viewModel.logCart(onLoggedCart) { showLogError = true }
 
     // back returns to the Create screen in picker mode; otherwise it guards a non-empty cart.
     fun attemptBack() {
-        if (isPicker) onDonePicking()
-        else if (cartCount > 0) showDiscardDialog = true
+        if (loggingCart) return
+        if (showQueue) showQueue = false
+        else if (isPicker) onDonePicking()
+        else if (viewModel.cartItems.value.isNotEmpty() || viewModel.pendingAdds.value > 0) showDiscardDialog = true
         else onBack()
     }
     BackHandler(enabled = true) { attemptBack() }
 
     // The search field shows on every browsing tab; only Quick add (its own form) hides it.
     val showSearchBar = isPicker || tabs[tab] != "Quick"
+    val showQueueActions = !isPicker && (cartCount > 0 || pendingAdds > 0)
 
     // imePadding lifts the docked bottom bar above the keyboard when it opens.
     Column(modifier = modifier.fillMaxSize().imePadding()) {
-        // Top bar: back, title, and the cart's Log action pinned to the right.
         Row(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            IconButton(onClick = { attemptBack() }) {
+            IconButton(onClick = { attemptBack() }, enabled = !loggingCart) {
                 Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
             }
             Text(
@@ -136,10 +155,6 @@ fun UnifiedSearchScreen(
             if (isPicker) {
                 Button(onClick = onDonePicking) {
                     Text(if (builderCount > 0) "Done ($builderCount)" else "Done")
-                }
-            } else {
-                Button(onClick = { viewModel.logCart(onLoggedCart) }, enabled = cartCount > 0) {
-                    Text(if (cartCount > 0) "Log $cartCount" else "Log")
                 }
             }
         }
@@ -153,7 +168,11 @@ fun UnifiedSearchScreen(
                     selected = tab == i,
                     onClick = { tab = i },
                     label = { Text(title) },
-                    shape = RoundedCornerShape(50)
+                    shape = RoundedCornerShape(50),
+                    colors = FilterChipDefaults.filterChipColors(
+                        containerColor = MaterialTheme.colorScheme.surfaceContainer
+                    ),
+                    border = null
                 )
             }
         }
@@ -168,48 +187,94 @@ fun UnifiedSearchScreen(
             }
         }
 
-        // Docked bottom bar: the search field (with a barcode-scan icon) on browsing tabs, plus a
-        // create "+" that opens the same Create menu as the Kitchen. Rises with the keyboard.
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(16.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        Surface(
+            modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 16.dp, top = 8.dp),
+            shape = MaterialTheme.shapes.large,
+            color = if (showSearchBar || showQueueActions) MaterialTheme.colorScheme.surfaceContainer else Color.Transparent
         ) {
-            if (showSearchBar) {
-                // No barcode lookup in picker mode: branded/OFF products can't be meal/recipe
-                // ingredients yet (no food_items row), so hide it to avoid a dead end.
-                val trailing: (@Composable () -> Unit)? = if (isPicker) null else {
-                    {
-                        IconButton(onClick = onScanBarcode) {
-                            Icon(Icons.Filled.QrCodeScanner, contentDescription = "Scan a barcode")
+            Column(modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp)) {
+                if (showQueueActions) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(bottom = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Box(Modifier.weight(1f)) {
+                            TextButton(
+                                onClick = { focusManager.clearFocus(); showQueue = true },
+                                enabled = cartCount > 0 && !loggingCart
+                            ) {
+                                Text(if (cartCount == 0) "Adding foods…" else "$cartCount queued · Review")
+                            }
+                        }
+                        if (cartCount > 0) {
+                            Button(onClick = { logQueue() }, enabled = canLog) {
+                                Text(if (loggingCart) "Logging…" else "Log $cartCount")
+                            }
                         }
                     }
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                 }
-                OutlinedTextField(
-                    value = query,
-                    onValueChange = { viewModel.onQueryChange(it) },
-                    placeholder = { Text("Search for a food") },
-                    leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
-                    trailingIcon = trailing,
-                    shape = RoundedCornerShape(28.dp),
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedContainerColor = Color.Transparent,
-                        unfocusedContainerColor = Color.Transparent
-                    ),
-                    modifier = Modifier.weight(1f),
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                    keyboardActions = KeyboardActions(onSearch = { focusManager.clearFocus() })
-                )
-            } else {
-                Spacer(Modifier.weight(1f))
-            }
-            // In picker mode the only sensible create is a new food (to then add it); go straight
-            // there instead of offering the Create Meal/Recipe menu (which would nest).
-            FloatingActionButton(onClick = { if (isPicker) onCreateFood() else showCreate = true }) {
-                Icon(Icons.Filled.Add, contentDescription = "Create")
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    if (showSearchBar) {
+                        // Branded products can't be ingredients in picker mode.
+                        val barcode: (@Composable () -> Unit)? = if (isPicker) null else {
+                            {
+                                IconButton(onClick = onScanBarcode) {
+                                    Icon(Icons.Filled.QrCodeScanner, contentDescription = "Scan a barcode")
+                                }
+                            }
+                        }
+                        OutlinedTextField(
+                            value = query,
+                            onValueChange = viewModel::onQueryChange,
+                            placeholder = { Text("Search for a food") },
+                            leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
+                            trailingIcon = barcode,
+                            shape = MaterialTheme.shapes.medium,
+                            colors = OutlinedTextFieldDefaults.colors(
+                                focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                unfocusedBorderColor = MaterialTheme.colorScheme.surfaceContainerHigh
+                            ),
+                            modifier = Modifier.weight(1f),
+                            singleLine = true,
+                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                            keyboardActions = KeyboardActions(onSearch = { focusManager.clearFocus() })
+                        )
+                    } else {
+                        Spacer(Modifier.weight(1f))
+                    }
+                    FilledTonalIconButton(onClick = { if (isPicker) onCreateFood() else showCreate = true }) {
+                        Icon(Icons.Filled.Add, contentDescription = if (isPicker) "Create food" else "Create food, meal, or recipe")
+                    }
+                }
             }
         }
+    }
+
+    if (showQueue && !isPicker) {
+        QueuedFoodsSheet(
+            items = cartItems,
+            canLog = canLog,
+            logging = loggingCart,
+            onDismiss = { if (!loggingCart) showQueue = false },
+            onRemove = viewModel::removeCartItem,
+            onUpdate = viewModel::updateCartPortion,
+            onLog = { logQueue() }
+        )
+    }
+
+    if (showLogError) {
+        AlertDialog(
+            onDismissRequest = { showLogError = false },
+            title = { Text("Couldn’t log foods") },
+            text = { Text("Your foods are still queued. Try logging them again.") },
+            confirmButton = { TextButton(onClick = { showLogError = false }) { Text("OK") } }
+        )
     }
 
     if (showCreate) {
@@ -227,8 +292,8 @@ fun UnifiedSearchScreen(
     if (showDiscardDialog) {
         AlertDialog(
             onDismissRequest = { showDiscardDialog = false },
-            title = { Text("Discard cart?") },
-            text = { Text("You have $cartCount item(s) in your cart that haven't been logged. Discard them and leave?") },
+            title = { Text("Discard queued foods?") },
+            text = { Text("Leaving now will clear your queue.") },
             confirmButton = {
                 TextButton(onClick = {
                     viewModel.discardCart()
@@ -258,6 +323,7 @@ private fun AllTab(
     val favorites by viewModel.favorites.collectAsState()
     LazyColumn(
         modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp),
+        contentPadding = PaddingValues(bottom = 8.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         if (query.isBlank()) {
@@ -266,9 +332,16 @@ private fun AllTab(
                 items(items = recent, key = { "r_" + it.id }) { entry ->
                     FoodRow(
                         name = entry.foodName,
-                        line = "${entry.calories.roundToInt()} cal · ${entry.proteinG.roundToInt()}P ${entry.carbG.roundToInt()}C ${entry.fatG.roundToInt()}F · last ${servingText(entry.amount)} ${entry.unitLabel ?: entry.unit}",
+                        line = "Last ${servingText(entry.amount)} ${entry.unitLabel ?: entry.unit} · " +
+                            "${entry.calories.roundToInt()} cal · ${entry.proteinG.roundToInt()}P ${entry.carbG.roundToInt()}C ${entry.fatG.roundToInt()}F",
                         onOpen = { entry.sourceId?.let { if (isPicker) viewModel.addIngredient(entry.sourceType, it, entry.foodName) else onOpenFood(entry.sourceType, it) } },
-                        onAdd = { entry.sourceId?.let { if (isPicker) viewModel.addIngredient(entry.sourceType, it, entry.foodName) else viewModel.addToCart(entry.sourceType, it) } }
+                        onAdd = {
+                            if (isPicker) {
+                                entry.sourceId?.let { viewModel.addIngredient(entry.sourceType, it, entry.foodName) }
+                            } else {
+                                viewModel.addRecentToCart(entry)
+                            }
+                        }
                     )
                 }
             }
@@ -502,14 +575,21 @@ private fun FoodRow(
     onToggleFavorite: () -> Unit = {},
     emojiOverride: String? = null
 ) {
-    Card(modifier = Modifier.fillMaxWidth()) {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = MaterialTheme.shapes.medium,
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)
+    ) {
         Row(
-            modifier = Modifier.fillMaxWidth().clickable { onOpen() }.padding(horizontal = 12.dp, vertical = 10.dp),
+            modifier = Modifier.fillMaxWidth().clickable(onClick = onOpen).padding(horizontal = 10.dp, vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Text(foodIcon(emojiOverride, name), style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(end = 12.dp))
-            Column(modifier = Modifier.weight(1f)) {
-                Text(name, style = MaterialTheme.typography.bodyMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            FoodThumbnail(foodIcon(emojiOverride, name), modifier = Modifier.padding(end = 10.dp))
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(
+                    name, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold,
+                    maxLines = 2, overflow = TextOverflow.Ellipsis
+                )
                 Text(line, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             // Heart only shows for saved (custom) foods; recent/common rows pass favorite = null.
@@ -522,7 +602,13 @@ private fun FoodRow(
                     )
                 }
             }
-            IconButton(onClick = onAdd) {
+            FilledTonalIconButton(
+                onClick = onAdd,
+                colors = IconButtonDefaults.filledTonalIconButtonColors(
+                    containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    contentColor = MaterialTheme.colorScheme.onSurface
+                )
+            ) {
                 Icon(Icons.Filled.Add, contentDescription = "Add $name to cart")
             }
         }

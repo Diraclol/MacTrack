@@ -103,14 +103,15 @@ fun foodItemDetail(food: FoodItem): FoodDetail {
     return FoodDetail(food.name, units, defaultUnitLabel = "serving", defaultAmount = 1.0)
 }
 
-// Reopen a logged entry when we cannot (or need not) reload its source food: rebuild a
-// single-unit FoodDetail from the frozen snapshot. Per-unit nutrients = snapshot / amount.
+fun MealEntry.loggedNutrients() = Nutrients(
+    calories, proteinG, carbG, fatG, fiberG, sugarG,
+    satFatG, sodiumMg, potassiumMg, cholesterolMg, caffeineMg
+)
+
+// Rebuild from the frozen snapshot when the source food is unavailable.
 fun mealEntryDetail(entry: MealEntry): FoodDetail {
     val amt = if (entry.amount > 0.0) entry.amount else 1.0
-    val perUnit = Nutrients(
-        entry.calories, entry.proteinG, entry.carbG, entry.fatG, entry.fiberG, entry.sugarG,
-        entry.satFatG, entry.sodiumMg, entry.potassiumMg, entry.cholesterolMg, entry.caffeineMg
-    ) * (1.0 / amt)
+    val perUnit = entry.loggedNutrients() * (1.0 / amt)
     val label = entry.unitLabel ?: entry.unit
     val units = listOf(PortionUnit(label, perUnit, grams = null))
     return FoodDetail(entry.foodName, units, defaultUnitLabel = label, defaultAmount = amt)

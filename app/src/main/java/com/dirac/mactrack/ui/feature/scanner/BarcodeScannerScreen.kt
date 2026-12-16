@@ -234,16 +234,25 @@ fun BarcodeScannerScreen(
                         onClick = { permissionLauncher.launch(Manifest.permission.CAMERA) },
                         modifier = Modifier.padding(top = 16.dp)
                     ) { Text("Grant camera access") }
-                    TextButton(onClick = onBack, modifier = Modifier.padding(top = 8.dp)) {
-                        Text("Go back", color = Color.White)
-                    }
                 }
             }
         }
 
-        TextButton(onClick = onBack, modifier = Modifier.align(Alignment.TopStart).padding(8.dp)) {
+        TextButton(
+            onClick = onBack,
+            modifier = Modifier.align(Alignment.TopStart).padding(12.dp)
+                .clip(MaterialTheme.shapes.large).background(Color.Black.copy(alpha = 0.55f))
+        ) {
             Text("Back", color = Color.White)
         }
+        Text(
+            "Scan barcode",
+            color = Color.White,
+            style = MaterialTheme.typography.titleMedium,
+            modifier = Modifier.align(Alignment.TopCenter).padding(top = 16.dp)
+                .clip(MaterialTheme.shapes.large).background(Color.Black.copy(alpha = 0.55f))
+                .padding(horizontal = 14.dp, vertical = 8.dp)
+        )
 
         // Pick a photo from the gallery to read a barcode from it (available even without the camera).
         IconButton(
@@ -255,7 +264,6 @@ fun BarcodeScannerScreen(
     }
 }
 
-// A viewfinder frame with a red line that sweeps up and down, so it reads as "scanning".
 @Composable
 private fun ScannerOverlay(modifier: Modifier = Modifier) {
     val frameW = 260.dp
@@ -279,7 +287,7 @@ private fun ScannerOverlay(modifier: Modifier = Modifier) {
                 .padding(horizontal = 10.dp)
                 .offset(y = (frameH - 2.dp) * pos)
                 .height(2.dp)
-                .background(Color.Red)
+                .background(MaterialTheme.colorScheme.primary)
         )
     }
 }

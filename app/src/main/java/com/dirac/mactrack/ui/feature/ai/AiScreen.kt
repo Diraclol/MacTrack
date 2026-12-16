@@ -36,6 +36,8 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import com.dirac.mactrack.ui.common.ScreenHeading
+import com.dirac.mactrack.ui.common.TrackerPanel
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -97,21 +99,20 @@ fun AiScreen(onOpenSettings: () -> Unit, modifier: Modifier = Modifier) {
     }
 
     Column(modifier = modifier.fillMaxSize().imePadding()) {
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
-            verticalAlignment = Alignment.CenterVertically
+        ScreenHeading(
+            title = "AI assistant",
+            subtitle = model,
+            modifier = Modifier.padding(start = 16.dp, end = 8.dp, top = 8.dp, bottom = 8.dp)
         ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text("AI", style = MaterialTheme.typography.titleLarge)
-                Text("Powered by $model", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-            if (messages.isNotEmpty()) {
-                IconButton(onClick = { vm.clearChat() }) {
-                    Icon(Icons.Filled.Add, contentDescription = "New chat")
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (messages.isNotEmpty()) {
+                    IconButton(onClick = { vm.clearChat() }) {
+                        Icon(Icons.Filled.Add, contentDescription = "New chat")
+                    }
                 }
-            }
-            IconButton(onClick = onOpenSettings) {
-                Icon(Icons.Filled.Settings, contentDescription = "AI settings")
+                IconButton(onClick = onOpenSettings) {
+                    Icon(Icons.Filled.Settings, contentDescription = "AI settings")
+                }
             }
         }
 
@@ -148,7 +149,7 @@ fun AiScreen(onOpenSettings: () -> Unit, modifier: Modifier = Modifier) {
             }
         }
 
-        Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp)) {
+        TrackerPanel(modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp)) {
             // Attached-photo thumbnail (before sending), with a remove button.
             pendingImage?.let { img ->
                 Row(
@@ -162,6 +163,7 @@ fun AiScreen(onOpenSettings: () -> Unit, modifier: Modifier = Modifier) {
                 }
             }
             Row(
+                modifier = Modifier.padding(horizontal = 4.dp, vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
@@ -174,10 +176,11 @@ fun AiScreen(onOpenSettings: () -> Unit, modifier: Modifier = Modifier) {
                     value = input,
                     onValueChange = { input = it },
                     placeholder = { Text("Ask about food or macros…") },
-                    shape = RoundedCornerShape(24.dp),
+                    shape = MaterialTheme.shapes.medium,
                     colors = OutlinedTextFieldDefaults.colors(
-                        focusedContainerColor = Color.Transparent,
-                        unfocusedContainerColor = Color.Transparent
+                        focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        unfocusedBorderColor = MaterialTheme.colorScheme.surfaceContainerHigh
                     ),
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Default),
                     maxLines = 4,

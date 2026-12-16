@@ -29,8 +29,10 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.FilterChip
+import com.dirac.mactrack.ui.common.TrackerPanel
+import androidx.compose.material3.HorizontalDivider
+import com.dirac.mactrack.ui.common.ScreenHeading
+import com.dirac.mactrack.ui.common.TrackerChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -134,9 +136,10 @@ fun MoreScreen(
         contentPadding = PaddingValues(top = 16.dp, bottom = 40.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
+        item { ScreenHeading("More") }
         // Profile header (tap to open the full profile)
         item {
-            Card(modifier = Modifier.fillMaxWidth().clickable { onOpenProfile() }) {
+            TrackerPanel(modifier = Modifier.fillMaxWidth().clickable { onOpenProfile() }) {
                 Column(
                     modifier = Modifier.fillMaxWidth().padding(16.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
@@ -174,12 +177,20 @@ fun MoreScreen(
                 }
             }
         }
-        // Navigation cards
-        item { MoreCard("Kitchen", onOpenLibrary) }
-        item { MoreCard("Goals", onOpenGoals) }
-        item { MoreCard("Weight", onOpenWeight) }
-        item { MoreCard("Favorite Serving Units", onOpenFavoriteUnits) }
-        item { MoreCard("About", onOpenAbout) }
+        item {
+            Text("Tracking", style = MaterialTheme.typography.titleMedium)
+        }
+        item {
+            TrackerPanel(Modifier.fillMaxWidth()) {
+                MoreLink("Kitchen", onOpenLibrary)
+                MoreDivider()
+                MoreLink("Goals", onOpenGoals)
+                MoreDivider()
+                MoreLink("Weight", onOpenWeight)
+                MoreDivider()
+                MoreLink("Favorite serving units", onOpenFavoriteUnits)
+            }
+        }
         // Preferences
         item {
             Text(
@@ -190,7 +201,7 @@ fun MoreScreen(
             )
         }
         item {
-            Card(modifier = Modifier.fillMaxWidth()) {
+            TrackerPanel(modifier = Modifier.fillMaxWidth()) {
                 Column(
                     modifier = Modifier.fillMaxWidth().padding(16.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
@@ -198,7 +209,7 @@ fun MoreScreen(
                     Text("Theme", style = MaterialTheme.typography.titleMedium)
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         ThemeMode.entries.forEach { mode ->
-                            FilterChip(
+                            TrackerChip(
                                 selected = themeMode == mode,
                                 onClick = { themeViewModel.setMode(mode) },
                                 label = { Text(pretty(mode.name)) }
@@ -208,7 +219,7 @@ fun MoreScreen(
                     Text("Start screen", style = MaterialTheme.typography.titleMedium)
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         StartScreen.entries.forEach { s ->
-                            FilterChip(
+                            TrackerChip(
                                 selected = startScreen == s,
                                 onClick = { themeViewModel.setStartScreen(s) },
                                 label = { Text(if (s == StartScreen.DASHBOARD) "Dashboard" else "Food log") }
@@ -265,7 +276,7 @@ fun MoreScreen(
             )
         }
         item {
-            Card(modifier = Modifier.fillMaxWidth()) {
+            TrackerPanel(modifier = Modifier.fillMaxWidth()) {
                 Row(
                     modifier = Modifier.fillMaxWidth().padding(16.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -296,7 +307,7 @@ fun MoreScreen(
             )
         }
         item {
-            Card(modifier = Modifier.fillMaxWidth()) {
+            TrackerPanel(modifier = Modifier.fillMaxWidth()) {
                 Column(
                     modifier = Modifier.fillMaxWidth().padding(16.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
@@ -320,6 +331,7 @@ fun MoreScreen(
                 }
             }
         }
+        item { TrackerPanel(Modifier.fillMaxWidth()) { MoreLink("About MacTrack", onOpenAbout) } }
         item {
             Text(
                 "MacTrack v$versionName",
@@ -331,20 +343,23 @@ fun MoreScreen(
 }
 
 @Composable
-private fun MoreCard(label: String, onClick: () -> Unit) {
-    Card(modifier = Modifier.fillMaxWidth().clickable { onClick() }) {
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(16.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text(label, modifier = Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
-            Icon(
-                Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        }
+private fun MoreLink(label: String, onClick: () -> Unit) {
+    Row(
+        modifier = Modifier.fillMaxWidth().clickable(onClick = onClick).padding(16.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(label, modifier = Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+        Icon(
+            Icons.AutoMirrored.Filled.KeyboardArrowRight,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant
+        )
     }
+}
+
+@Composable
+private fun MoreDivider() {
+    HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp), color = MaterialTheme.colorScheme.outlineVariant)
 }
 
 @Composable

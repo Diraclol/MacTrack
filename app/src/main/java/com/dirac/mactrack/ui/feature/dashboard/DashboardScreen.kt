@@ -18,6 +18,11 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Card
+import androidx.compose.material3.Button
+import androidx.compose.material3.OutlinedButton
+import com.dirac.mactrack.ui.common.ScreenHeading
+import com.dirac.mactrack.ui.common.TrackerPanel
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -62,7 +67,9 @@ fun DashboardScreen(
     onOpenProfile: () -> Unit = {},
     onOpenTrends: () -> Unit = {},
     onOpenNutrient: (String) -> Unit = {},
-    onOpenStreak: () -> Unit = {}
+    onOpenStreak: () -> Unit = {},
+    onAddFood: () -> Unit = {},
+    onScanFood: () -> Unit = {}
 ) {
     val viewModel: DashboardViewModel = viewModel(factory = DashboardViewModel.Factory)
     val themeViewModel: ThemeViewModel = viewModel(factory = ThemeViewModel.Factory)
@@ -70,6 +77,7 @@ fun DashboardScreen(
     val avatar by themeViewModel.avatar.collectAsState()
     val avatarPhoto by themeViewModel.avatarPhotoPath.collectAsState()
     val weeklyAvg by viewModel.weeklyAvg.collectAsState()
+    val todayEntries by viewModel.todayEntries.collectAsState()
     val weeklyNutrientAvg by viewModel.weeklyNutrientAvg.collectAsState()
     val loggedDates by viewModel.loggedDates.collectAsState()
     val weights by viewModel.weights.collectAsState()
@@ -81,24 +89,9 @@ fun DashboardScreen(
     ) {
         item {
             val today = LocalDate.now()
-            val dateLabel = "${today.dayOfWeek.getDisplayName(TextStyle.FULL, Locale.getDefault()).uppercase()}, " +
-                    "${today.month.getDisplayName(TextStyle.FULL, Locale.getDefault()).uppercase()} ${today.dayOfMonth}"
-            Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        dateLabel,
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Image(
-                            painter = painterResource(R.drawable.ic_mactrack_logo),
-                            contentDescription = null,
-                            modifier = Modifier.size(40.dp)
-                        )
-                        Text("Dashboard", style = MaterialTheme.typography.headlineSmall)
-                    }
-                }
+            val dateLabel = "${today.dayOfWeek.getDisplayName(TextStyle.FULL, Locale.getDefault())}, " +
+                    "${today.month.getDisplayName(TextStyle.FULL, Locale.getDefault())} ${today.dayOfMonth}"
+            ScreenHeading("Dashboard", subtitle = dateLabel) {
                 ProfileAvatar(
                     emoji = avatar,
                     photoPath = avatarPhoto,
@@ -106,6 +99,24 @@ fun DashboardScreen(
                     emojiStyle = MaterialTheme.typography.titleLarge,
                     modifier = Modifier.clickable { onOpenProfile() }
                 )
+            }
+        }
+        item {
+            TrackerPanel(modifier = Modifier.fillMaxWidth(), color = MaterialTheme.colorScheme.surfaceContainerHigh) {
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Today", style = MaterialTheme.typography.labelMedium)
+                    val calories = todayEntries.sumOf { it.calories }.roundToInt()
+                    Text("$calories cal", style = MaterialTheme.typography.headlineLarge)
+                    Text(
+                        goal?.let { "of ${it.calorieGoal.roundToInt()} cal daily target" } ?: "Logged today",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                        Button(onClick = onAddFood, modifier = Modifier.weight(1f)) { Text("Add food") }
+                        OutlinedButton(onClick = onScanFood, modifier = Modifier.weight(1f)) { Text("Scan barcode") }
+                    }
+                }
             }
         }
         item { MacroCard(avg = weeklyAvg, goal = goal, onClick = onOpenTrends) }
@@ -119,7 +130,12 @@ fun DashboardScreen(
 
 @Composable
 private fun MacroCard(avg: WeeklyAvg, goal: Goal?, onClick: () -> Unit) {
-    Card(modifier = Modifier.fillMaxWidth().clickable { onClick() }) {
+    Card(
+        onClick = onClick,
+        modifier = Modifier.fillMaxWidth(),
+        shape = MaterialTheme.shapes.large,
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh)
+    ) {
         Column(
             modifier = Modifier.fillMaxWidth().padding(14.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
@@ -129,13 +145,13 @@ private fun MacroCard(avg: WeeklyAvg, goal: Goal?, onClick: () -> Unit) {
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text("Cals + Macros", style = MaterialTheme.typography.titleMedium)
+                Text("7-day intake average", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
                 Text("See more ›", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
             }
             MacroBar("Calories", avg.cal, goal?.calorieGoal ?: 0.0, CalorieColor, unit = "cal")
             MacroBar("Protein", avg.p, goal?.proteinGoalG ?: 0.0, ProteinColor)
-            MacroBar("Fat", avg.f, goal?.fatGoalG ?: 0.0, FatColor)
             MacroBar("Carbs", avg.c, goal?.carbGoalG ?: 0.0, CarbColor)
+            MacroBar("Fat", avg.f, goal?.fatGoalG ?: 0.0, FatColor)
             if (avg.days == 0) {
                 Text(
                     "Log food to see your weekly average.",
@@ -162,7 +178,11 @@ private fun NutrientCard(avg: NutrientAvg, onOpenNutrient: (String) -> Unit) {
         NutrientTileData("fiber", "Fiber", "${avg.fiberG.roundToInt()} g", (avg.fiberG / NutrientTargets.FiberG).coerceIn(0.0, 1.0).toFloat(), FiberColor),
         NutrientTileData("caffeine", "Caffeine", "${avg.caffeineMg.roundToInt()} mg", (avg.caffeineMg / NutrientTargets.CaffeineMg).coerceIn(0.0, 1.0).toFloat(), CaffeineColor)
     )
-    Card(modifier = Modifier.fillMaxWidth()) {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = MaterialTheme.shapes.large,
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)
+    ) {
         Column(
             modifier = Modifier.fillMaxWidth().padding(14.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
@@ -172,7 +192,7 @@ private fun NutrientCard(avg: NutrientAvg, onOpenNutrient: (String) -> Unit) {
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text("Nutrients", style = MaterialTheme.typography.titleMedium)
+                Text("7-day nutrient average", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
                 Text("See more ›", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
             }
             // One compact row of four (instead of a 2x2 grid) so the card is short enough to leave the

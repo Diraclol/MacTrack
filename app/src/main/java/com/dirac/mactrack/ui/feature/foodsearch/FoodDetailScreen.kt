@@ -22,7 +22,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
+import com.dirac.mactrack.ui.common.TrackerPanel
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
@@ -150,13 +150,6 @@ fun FoodDetailScreen(
         return if (g != null && g > 0.0 && label != "g" && label != "ml") "$label (${g.roundToInt()} g)" else label
     }
 
-    // First key press after the pad opens replaces the prefilled amount instead of appending.
-    fun onPadValue(new: String) {
-        val next = if (amountFresh && new.length > amount.length) new.drop(amount.length) else new
-        amount = if (next.startsWith(".")) "0$next" else next
-        amountFresh = false
-    }
-
     Box(modifier = modifier.fillMaxSize()) {
         Column(modifier = Modifier.fillMaxSize()) {
             BackBar(
@@ -197,14 +190,20 @@ fun FoodDetailScreen(
                 modifier = Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text("${s.kcal.roundToInt()}", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
-                        Text("Calories", style = MaterialTheme.typography.labelSmall)
+                TrackerPanel(color = MaterialTheme.colorScheme.surfaceContainerHigh) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 16.dp),
+                        horizontalArrangement = Arrangement.SpaceEvenly,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Text("${s.kcal.roundToInt()}", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
+                            Text("Calories", style = MaterialTheme.typography.labelSmall)
+                        }
+                        ShareRing("Protein", (pC / tot * 100).roundToInt(), s.protein, ProteinColor)
+                        ShareRing("Carbs", (cC / tot * 100).roundToInt(), s.carb, CarbColor)
+                        ShareRing("Fat", (fC / tot * 100).roundToInt(), s.fat, FatColor)
                     }
-                    ShareRing("Protein", (pC / tot * 100).roundToInt(), s.protein, ProteinColor)
-                    ShareRing("Fat", (fC / tot * 100).roundToInt(), s.fat, FatColor)
-                    ShareRing("Carbs", (cC / tot * 100).roundToInt(), s.carb, CarbColor)
                 }
 
                 ContributionCard(
@@ -229,7 +228,7 @@ fun FoodDetailScreen(
             }
 
             // docked bottom bar
-            Surface(color = MaterialTheme.colorScheme.surface, tonalElevation = 3.dp, shadowElevation = 8.dp) {
+            Surface(color = MaterialTheme.colorScheme.surfaceContainer) {
                 Row(
                     modifier = Modifier.fillMaxWidth().padding(12.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -273,7 +272,8 @@ fun FoodDetailScreen(
             ) {
                 NumberPad(
                     value = amount,
-                    onValueChange = { onPadValue(it) },
+                    onValueChange = { amount = it; amountFresh = false },
+                    replaceOnInput = amountFresh,
                     units = d.units.map { it.label },
                     selectedUnit = unitLabel,
                     onUnitSelect = { unitLabel = it },
@@ -303,7 +303,7 @@ private fun ContributionCard(
     remFat: Double?,
     remCalories: Double?
 ) {
-    Card(modifier = Modifier.fillMaxWidth()) {
+    TrackerPanel(modifier = Modifier.fillMaxWidth()) {
         Column(
             modifier = Modifier.fillMaxWidth().padding(12.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)

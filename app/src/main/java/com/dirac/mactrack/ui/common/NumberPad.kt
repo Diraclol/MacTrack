@@ -28,7 +28,12 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 
-data class PadAction(val label: String, val onClick: () -> Unit, val primary: Boolean = false)
+data class PadAction(
+    val label: String,
+    val onClick: () -> Unit,
+    val primary: Boolean = false,
+    val enabled: Boolean = true
+)
 
 private val KEY_HEIGHT = 52.dp
 
@@ -42,17 +47,19 @@ fun NumberPad(
     actions: List<PadAction>,
     modifier: Modifier = Modifier,
     // Maps a unit key to how it should read (e.g. "1 thigh" -> "1 thigh (68 g)"). Default: unchanged.
-    unitDisplay: (String) -> String = { it }
+    unitDisplay: (String) -> String = { it },
+    replaceOnInput: Boolean = false
 ) {
     fun press(key: String) {
+        val input = if (replaceOnInput) "" else value
         when (key) {
             "back" -> onValueChange(value.dropLast(1))
-            "." -> if (!value.contains(".")) onValueChange(if (value.isEmpty()) "0." else "$value.")
+            "." -> if (!input.contains(".")) onValueChange(if (input.isEmpty()) "0." else "$input.")
             else -> {
-                val dot = value.indexOf('.')
-                val decimals = if (dot >= 0) value.length - dot - 1 else 0
+                val dot = input.indexOf('.')
+                val decimals = if (dot >= 0) input.length - dot - 1 else 0
                 if (!(dot >= 0 && decimals >= 2)) {
-                    onValueChange(value + key)
+                    onValueChange(input + key)
                 }
             }
         }
@@ -97,13 +104,13 @@ fun NumberPad(
             Key(Modifier.weight(1f), { press("1") }) { KeyText("1") }
             Key(Modifier.weight(1f), { press("2") }) { KeyText("2") }
             Key(Modifier.weight(1f), { press("3") }) { KeyText("3") }
-            BlankKey(Modifier.weight(1f))
+            Spacer(Modifier.weight(1f))
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Key(Modifier.weight(1f), { press("4") }) { KeyText("4") }
             Key(Modifier.weight(1f), { press("5") }) { KeyText("5") }
             Key(Modifier.weight(1f), { press("6") }) { KeyText("6") }
-            BlankKey(Modifier.weight(1f))
+            Spacer(Modifier.weight(1f))
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Key(Modifier.weight(1f), { press("7") }) { KeyText("7") }
@@ -149,26 +156,24 @@ private fun KeyText(text: String) {
 
 @Composable
 private fun ActionKey(action: PadAction, modifier: Modifier) {
-    val bg = if (action.primary) MaterialTheme.colorScheme.primary else Color.Transparent
-    val fg = if (action.primary) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.primary
+    val bg = when {
+        !action.enabled -> MaterialTheme.colorScheme.surfaceVariant
+        action.primary -> MaterialTheme.colorScheme.primary
+        else -> Color.Transparent
+    }
+    val fg = when {
+        !action.enabled -> MaterialTheme.colorScheme.onSurfaceVariant
+        action.primary -> MaterialTheme.colorScheme.onPrimary
+        else -> MaterialTheme.colorScheme.primary
+    }
     Box(
         modifier = modifier
             .height(KEY_HEIGHT)
             .clip(RoundedCornerShape(12.dp))
             .background(bg)
-            .clickable { action.onClick() },
+            .clickable(enabled = action.enabled, onClick = action.onClick),
         contentAlignment = Alignment.Center
     ) {
         Text(action.label, color = fg, fontWeight = FontWeight.Bold)
     }
-}
-
-@Composable
-private fun BlankKey(modifier: Modifier) {
-    Box(
-        modifier = modifier
-            .height(KEY_HEIGHT)
-            .clip(RoundedCornerShape(12.dp))
-            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f))
-    )
 }

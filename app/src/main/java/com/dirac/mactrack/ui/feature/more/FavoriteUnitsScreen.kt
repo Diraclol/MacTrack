@@ -10,7 +10,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material3.Card
+import com.dirac.mactrack.ui.common.TrackerPanel
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -109,7 +109,7 @@ private fun sizeCaption(u: GenericServingUnit): String = when {
 private fun UnitRow(u: GenericServingUnit, checked: Boolean, onToggle: () -> Unit) {
     // The whole row is one toggleable target (announced to TalkBack as a checkbox with the unit's
     // label + state); the Checkbox just reflects state, so a tap fires the toggle exactly once.
-    Card(
+    TrackerPanel(
         modifier = Modifier
             .fillMaxWidth()
             .toggleable(value = checked, onValueChange = { onToggle() }, role = Role.Checkbox)

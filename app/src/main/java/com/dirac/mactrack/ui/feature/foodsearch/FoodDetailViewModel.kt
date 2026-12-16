@@ -7,8 +7,8 @@ import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.dirac.mactrack.MacTrackApplication
-import com.dirac.mactrack.data.cart.CartItem
 import com.dirac.mactrack.data.cart.CartRepository
+import com.dirac.mactrack.data.cart.toCartItem
 import com.dirac.mactrack.data.cnf.CnfRepository
 import com.dirac.mactrack.data.entity.FoodItem
 import com.dirac.mactrack.data.entity.Goal
@@ -112,8 +112,8 @@ class FoodDetailViewModel(
 
     fun addToCart(amount: Double, unit: PortionUnit) {
         val d = _detail.value ?: return
-        val staged = stagePortion(amount, unit)
-        cartRepository.add(CartItem(name = d.name, quantity = staged.quantity, amount = amount, unit = staged.unit, nutrients = staged.nutrients, sourceType = loadedSourceType, sourceId = loadedSourceId, unitLabel = unit.label))
+        if (!amount.isFinite() || amount <= 0.0) return
+        cartRepository.add(d.toCartItem(amount, unit, loadedSourceType, loadedSourceId))
     }
 
     fun log(amount: Double, unit: PortionUnit, timeMinutes: Int, onDone: () -> Unit) {

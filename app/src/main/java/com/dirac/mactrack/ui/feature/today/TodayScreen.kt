@@ -41,6 +41,10 @@ import androidx.compose.material.icons.filled.LocalFireDepartment
 import androidx.compose.material.icons.filled.QrCodeScanner
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -81,6 +85,8 @@ import com.dirac.mactrack.data.food.foodEmoji
 import com.dirac.mactrack.data.food.mealEntryDetail
 import com.dirac.mactrack.data.food.withFavoriteUnits
 import com.dirac.mactrack.ui.common.NumberPad
+import com.dirac.mactrack.ui.common.FoodThumbnail
+import com.dirac.mactrack.ui.common.TrackerChip
 import com.dirac.mactrack.ui.common.PadAction
 import com.dirac.mactrack.ui.theme.ProteinColor
 import com.dirac.mactrack.ui.theme.CarbColor
@@ -148,7 +154,8 @@ fun TodayScreen(
 
     var editing by remember { mutableStateOf<MealEntry?>(null) }
     // Totals view, cycled by swiping the row: 0 = "remaining", 1 = "eaten / goal", 2 = rings.
-    var statMode by remember { mutableStateOf(0) }
+    var statMode by rememberSaveable { mutableStateOf(0) }
+    var showNutrients by rememberSaveable { mutableStateOf(false) }
 
     // Root-space vertical center of each hour header, so a long-press-dragged food row can resolve
     // which hour block it was dropped into (see FoodCard's drag). Keyed by hour.
@@ -170,13 +177,9 @@ fun TodayScreen(
             onToday = { viewModel.goToToday() }
         )
 
-        // One grey filled box wrapping calories + all macros (matching the nutrient cards' fill).
-        // Swiping the box still cycles the view: remaining -> eaten/goal -> rings.
         Surface(
-            shape = RoundedCornerShape(20.dp),
-            color = MaterialTheme.colorScheme.surfaceVariant,
-            // Outline so the day's calories + macros box stands out from the food list below it.
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+            shape = MaterialTheme.shapes.large,
+            color = MaterialTheme.colorScheme.surfaceContainerHigh,
             modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp)
         ) {
             Row(
@@ -202,20 +205,31 @@ fun TodayScreen(
                 if (statMode == 2) {
                     TotalRing(Modifier.weight(1f), "Cal", totalCal, goal?.calorieGoal ?: 0.0, CalorieColor)
                     TotalRing(Modifier.weight(1f), "P", totalP, goal?.proteinGoalG ?: 0.0, ProteinColor)
-                    TotalRing(Modifier.weight(1f), "F", totalF, goal?.fatGoalG ?: 0.0, FatColor)
                     TotalRing(Modifier.weight(1f), "C", totalC, goal?.carbGoalG ?: 0.0, CarbColor)
+                    TotalRing(Modifier.weight(1f), "F", totalF, goal?.fatGoalG ?: 0.0, FatColor)
                 } else {
                     val totalMode = statMode == 1
                     TotalStat(Modifier.weight(1f), "Cal", totalCal, goal?.calorieGoal ?: 0.0, CalorieColor, totalMode)
                     TotalStat(Modifier.weight(1f), "P", totalP, goal?.proteinGoalG ?: 0.0, ProteinColor, totalMode)
-                    TotalStat(Modifier.weight(1f), "F", totalF, goal?.fatGoalG ?: 0.0, FatColor, totalMode)
                     TotalStat(Modifier.weight(1f), "C", totalC, goal?.carbGoalG ?: 0.0, CarbColor, totalMode)
+                    TotalStat(Modifier.weight(1f), "F", totalF, goal?.fatGoalG ?: 0.0, FatColor, totalMode)
                 }
             }
         }
 
         LazyColumn(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             item {
+                Row(
+                    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    listOf("Remaining", "Logged", "Rings").forEachIndexed { mode, label ->
+                        TrackerChip(statMode == mode, onClick = { statMode = mode }) { Text(label) }
+                    }
+                    TrackerChip(showNutrients, onClick = { showNutrients = !showNutrients }) { Text("Nutrients") }
+                }
+            }
+            if (showNutrients) item {
                 NutrientBox(
                     sodiumMg = totalSodium,
                     potassiumMg = totalPotassium,
@@ -277,9 +291,9 @@ fun TodayScreen(
 
         Surface(
             onClick = onOpenSearch,
-            shape = RoundedCornerShape(28.dp),
-            color = Color.Transparent,
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+            shape = MaterialTheme.shapes.extraLarge,
+            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
             modifier = Modifier.fillMaxWidth().padding(top = 8.dp)
         ) {
             Row(
@@ -348,10 +362,10 @@ fun TodayScreen(
             NumberPad(
                 value = amount,
                 onValueChange = { new ->
-                    val next = if (amountFresh && new.length > amount.length) new.drop(amount.length) else new
-                    amount = if (next.startsWith(".")) "0$next" else next
+                    amount = new
                     amountFresh = false
                 },
+                replaceOnInput = amountFresh,
                 units = detail.units.map { it.label },
                 selectedUnit = selectedUnit,
                 onUnitSelect = { selectedUnit = it },
@@ -566,7 +580,6 @@ private fun relativeLabel(d: LocalDate, today: LocalDate): String = when (d) {
 }
 
 // Date header: prev/next arrows around the day label (tap the label to jump back to today) plus a
-// scrollable strip of days; the selected day is filled, every other day is outlined so it reads.
 @Composable
 private fun DayNavigator(
     selected: LocalDate,
@@ -627,14 +640,16 @@ private fun DayStrip(selected: LocalDate, today: LocalDate, onSelect: (LocalDate
 
 @Composable
 private fun DayCell(d: LocalDate, isSel: Boolean, isToday: Boolean, modifier: Modifier, onClick: () -> Unit) {
+    val shape = MaterialTheme.shapes.medium
     val skin = when {
-        isSel -> Modifier.background(MaterialTheme.colorScheme.primary)
-        isToday -> Modifier.border(1.dp, MaterialTheme.colorScheme.primary, RoundedCornerShape(12.dp))
-        else -> Modifier.border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(12.dp))
+        isSel -> Modifier.background(MaterialTheme.colorScheme.primaryContainer)
+        isToday -> Modifier.background(MaterialTheme.colorScheme.surfaceContainer)
+            .border(1.dp, MaterialTheme.colorScheme.primary, shape)
+        else -> Modifier.background(MaterialTheme.colorScheme.surfaceContainer)
     }
     Column(
         modifier = modifier
-            .clip(RoundedCornerShape(12.dp))
+            .clip(shape)
             .then(skin)
             .clickable { onClick() }
             .padding(vertical = 8.dp),
@@ -643,13 +658,13 @@ private fun DayCell(d: LocalDate, isSel: Boolean, isToday: Boolean, modifier: Mo
         Text(
             d.dayOfWeek.getDisplayName(TextStyle.NARROW, Locale.getDefault()),
             style = MaterialTheme.typography.labelSmall,
-            color = if (isSel) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant
+            color = if (isSel) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant
         )
         Text(
             "${d.dayOfMonth}",
             style = MaterialTheme.typography.titleSmall,
             fontWeight = FontWeight.Bold,
-            color = if (isSel) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface
+            color = if (isSel) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface
         )
     }
 }
@@ -683,23 +698,29 @@ private fun FoodCard(
             .onGloballyPositioned { rowTopY = it.positionInRoot().y; rowH = it.size.height }
             .zIndex(if (dragging) 1f else 0f)
     ) {
-        // Red delete panel behind the row; its trash button is the confirm action.
-        Box(
-            modifier = Modifier
-                .matchParentSize()
-                .clip(RoundedCornerShape(12.dp))
-                .background(MaterialTheme.colorScheme.errorContainer),
-            contentAlignment = Alignment.CenterEnd
-        ) {
-            IconButton(onClick = onDelete, modifier = Modifier.padding(end = 12.dp)) {
-                Icon(
-                    Icons.Filled.Delete,
-                    contentDescription = "Delete ${entry.foodName}",
-                    tint = MaterialTheme.colorScheme.onErrorContainer
-                )
+        if (offsetX.value < 0f) {
+            Box(
+                modifier = Modifier.matchParentSize()
+                    .clip(MaterialTheme.shapes.medium)
+                    .background(MaterialTheme.colorScheme.errorContainer),
+                contentAlignment = Alignment.CenterEnd
+            ) {
+                IconButton(
+                    onClick = onDelete,
+                    enabled = offsetX.value <= -revealPx / 2f,
+                    modifier = Modifier.padding(end = 12.dp)
+                ) {
+                    Icon(
+                        Icons.Filled.Delete,
+                        contentDescription = "Delete ${entry.foodName}",
+                        tint = MaterialTheme.colorScheme.onErrorContainer
+                    )
+                }
             }
         }
         Card(
+            shape = MaterialTheme.shapes.medium,
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
             modifier = Modifier
                 .fillMaxWidth()
                 .offset { IntOffset(offsetX.value.roundToInt(), dragY.value.roundToInt()) }
@@ -736,8 +757,12 @@ private fun FoodCard(
                     if (offsetX.value != 0f) scope.launch { offsetX.animateTo(0f) } else onClick()
                 }
         ) {
-            Row(modifier = Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(foodEmoji(entry.foodName), style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(end = 12.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                FoodThumbnail(foodEmoji(entry.foodName))
                 Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text(
                         entry.foodName,
@@ -747,17 +772,19 @@ private fun FoodCard(
                         overflow = TextOverflow.Ellipsis
                     )
                     Text(
-                        "${entry.proteinG.roundToInt()}P ${entry.fatG.roundToInt()}F ${entry.carbG.roundToInt()}C · ${displayQuantity(entry.amount, entry.unitLabel ?: entry.unit)}",
+                        "${displayQuantity(entry.amount, entry.unitLabel ?: entry.unit)} · ${entry.proteinG.roundToInt()}P ${entry.carbG.roundToInt()}C ${entry.fatG.roundToInt()}F",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
-                Text(
-                    "${entry.calories.roundToInt()} cal",
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.Bold,
-                    modifier = Modifier.padding(start = 8.dp)
-                )
+                Column(horizontalAlignment = Alignment.End) {
+                    Text(
+                        entry.calories.roundToInt().toString(),
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Text("cal", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
             }
         }
     }

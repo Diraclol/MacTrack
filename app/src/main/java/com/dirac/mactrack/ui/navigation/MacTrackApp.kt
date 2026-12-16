@@ -1,23 +1,15 @@
 package com.dirac.mactrack.ui.navigation
 
-import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.ime
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -26,10 +18,9 @@ import androidx.compose.runtime.remember
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.dirac.mactrack.ui.theme.StartScreen
 import com.dirac.mactrack.ui.theme.ThemeViewModel
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
@@ -48,6 +39,7 @@ import com.dirac.mactrack.ui.feature.meals.MealsScreen
 import com.dirac.mactrack.ui.feature.recipes.RecipesScreen
 import androidx.navigation.NavType
 import androidx.navigation.navArgument
+import com.dirac.mactrack.MacTrackApplication
 import com.dirac.mactrack.ui.feature.foodsearch.UnifiedSearchScreen
 import com.dirac.mactrack.ui.feature.foodsearch.FoodDetailScreen
 import com.dirac.mactrack.ui.feature.weight.WeightScreen
@@ -64,6 +56,7 @@ fun MacTrackApp() {
     val navController = rememberNavController()
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = backStackEntry?.destination?.route
+    val app = LocalContext.current.applicationContext as MacTrackApplication
 
     val tabRoutes = Destination.entries.map { it.route }
     // Hide the floating nav while the keyboard is open (e.g. the AI chat input) so the input docks
@@ -87,61 +80,28 @@ fun MacTrackApp() {
         containerColor = Color.Transparent,
         bottomBar = {
             if (showBottomBar) {
-                // A rounded pill with EQUAL-width tabs: each tab gets an even share of the width and
-                // centers its own content, so the bar stays symmetric and centered no matter how many
-                // tabs there are or how wide their labels differ.
-                Surface(
-                    modifier = Modifier
-                        .navigationBarsPadding()
-                        .padding(horizontal = 16.dp, vertical = 12.dp)
-                        .fillMaxWidth(),
-                    shape = RoundedCornerShape(28.dp),
-                    color = Color.Transparent,
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
-                    shadowElevation = 0.dp,
+                NavigationBar(
+                    containerColor = MaterialTheme.colorScheme.surfaceContainer,
                     tonalElevation = 0.dp
                 ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        navDestinations.forEach { destination ->
-                            val selected = currentRoute == destination.route
-                            val tint = if (selected) {
-                                MaterialTheme.colorScheme.onSecondaryContainer
-                            } else {
-                                MaterialTheme.colorScheme.onSurfaceVariant
-                            }
-                            // Each tab is an equal-width cell that centers its content; the selected
-                            // "blue block" wraps just the icon+label, centered in its cell.
-                            Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.Center) {
-                                Column(
-                                    horizontalAlignment = Alignment.CenterHorizontally,
-                                    verticalArrangement = Arrangement.spacedBy(2.dp),
-                                    modifier = Modifier
-                                        .clip(RoundedCornerShape(20.dp))
-                                        .clickable {
-                                            navController.navigate(destination.route) {
-                                                popUpTo(navController.graph.startDestinationId) { saveState = true }
-                                                launchSingleTop = true
-                                                restoreState = true
-                                            }
-                                        }
-                                        .background(
-                                            if (selected) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent
-                                        )
-                                        .padding(horizontal = 14.dp, vertical = 8.dp)
-                                ) {
-                                    Icon(destination.icon, contentDescription = destination.label, tint = tint)
-                                    Text(
-                                        destination.label,
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = tint,
-                                        maxLines = 1
-                                    )
+                    navDestinations.forEach { destination ->
+                        NavigationBarItem(
+                            selected = currentRoute == destination.route,
+                            onClick = {
+                                navController.navigate(destination.route) {
+                                    popUpTo(navController.graph.startDestinationId) { saveState = true }
+                                    launchSingleTop = true
+                                    restoreState = true
                                 }
-                            }
-                        }
+                            },
+                            icon = { Icon(destination.icon, contentDescription = null) },
+                            label = { Text(destination.label, maxLines = 1) },
+                            colors = NavigationBarItemDefaults.colors(
+                                indicatorColor = MaterialTheme.colorScheme.primaryContainer,
+                                selectedIconColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                                selectedTextColor = MaterialTheme.colorScheme.onSurface
+                            )
+                        )
                     }
                 }
             }
@@ -155,6 +115,14 @@ fun MacTrackApp() {
             composable(Destination.DASHBOARD.route) {
                 DashboardScreen(
                     onOpenProfile = { navController.navigate("profile") },
+                    onAddFood = {
+                        app.logDateStore.today()
+                        navController.navigate("food_search")
+                    },
+                    onScanFood = {
+                        app.logDateStore.today()
+                        navController.navigate("scanner")
+                    },
                     onOpenTrends = { navController.navigate("trends") },
                     onOpenNutrient = { key -> navController.navigate("nutrient_detail/$key") },
                     onOpenStreak = { navController.navigate("food_calendar") }

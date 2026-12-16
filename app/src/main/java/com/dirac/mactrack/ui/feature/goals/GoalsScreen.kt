@@ -7,8 +7,9 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
+import com.dirac.mactrack.ui.common.TrackerPanel
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -32,14 +33,15 @@ fun GoalsScreen(modifier: Modifier = Modifier, onBack: () -> Unit = {}, onReasse
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         BackBar("Goals", onBack)
-        Card(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(20.dp)) {
+        TrackerPanel(modifier = Modifier.fillMaxWidth()) {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("Current goal", style = MaterialTheme.typography.titleMedium)
+                Text("Daily targets", style = MaterialTheme.typography.titleMedium)
                 val g = goal
                 if (g == null) {
                     Text("No goal set yet.", color = MaterialTheme.colorScheme.onSurfaceVariant)
                 } else {
-                    GoalRow("Calories", "${g.calorieGoal.roundToInt()} cal")
+                    Text("${g.calorieGoal.roundToInt()} cal", style = MaterialTheme.typography.headlineLarge)
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                     GoalRow("Protein", "${g.proteinGoalG.roundToInt()} g")
                     GoalRow("Carbs", "${g.carbGoalG.roundToInt()} g")
                     GoalRow("Fat", "${g.fatGoalG.roundToInt()} g")

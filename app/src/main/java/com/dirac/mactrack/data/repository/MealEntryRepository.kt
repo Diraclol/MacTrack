@@ -11,6 +11,7 @@ class MealEntryRepository(private val mealEntryDao: MealEntryDao) {
     fun getDailyTotals(since: String): Flow<List<DailyTotals>> = mealEntryDao.getDailyTotals(since)
     fun getEntriesSince(since: String): Flow<List<MealEntry>> = mealEntryDao.getEntriesSince(since)
     suspend fun logEntry(entry: MealEntry) = mealEntryDao.insert(entry)
+    suspend fun logEntries(entries: List<MealEntry>) = mealEntryDao.insertAll(entries)
     suspend fun getEntry(id: String): MealEntry? = mealEntryDao.getById(id)
     fun getRecentDistinct(limit: Int): Flow<List<MealEntry>> = mealEntryDao.getRecentDistinct(limit)
     suspend fun deleteEntry(entry: MealEntry) = mealEntryDao.delete(entry)

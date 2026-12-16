@@ -16,11 +16,11 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
+import com.dirac.mactrack.ui.common.TrackerPanel
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
+import com.dirac.mactrack.ui.common.TrackerChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -76,7 +76,7 @@ fun WeightScreen(onBack: () -> Unit = {}, modifier: Modifier = Modifier) {
     Column(modifier = modifier.fillMaxSize().padding(16.dp)) {
         BackBar("Weight", onBack)
 
-        Card(modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) {
+        TrackerPanel(modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) {
             Row(
                 modifier = Modifier.fillMaxWidth().padding(16.dp),
                 verticalAlignment = Alignment.CenterVertically
@@ -107,11 +107,11 @@ fun WeightScreen(onBack: () -> Unit = {}, modifier: Modifier = Modifier) {
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             WeightRange.entries.forEach { r ->
-                FilterChip(selected = range == r, onClick = { range = r }, label = { Text(r.label) })
+                TrackerChip(selected = range == r, onClick = { range = r }, label = { Text(r.label) })
             }
         }
 
-        Card(modifier = Modifier.fillMaxWidth()) {
+        TrackerPanel(modifier = Modifier.fillMaxWidth()) {
             Column(modifier = Modifier.fillMaxWidth().padding(16.dp)) {
                 Box(modifier = Modifier.fillMaxWidth().height(200.dp), contentAlignment = Alignment.Center) {
                     if (shown.size < 2) {
@@ -142,15 +142,20 @@ fun WeightScreen(onBack: () -> Unit = {}, modifier: Modifier = Modifier) {
             style = MaterialTheme.typography.titleSmall,
             modifier = Modifier.padding(top = 16.dp, bottom = 4.dp)
         )
-        LazyColumn(modifier = Modifier.weight(1f)) {
+        LazyColumn(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             items(items = shown.reversed(), key = { it.id }) { entry ->
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text("${entry.date} — ${oneDecimal(entry.weightKg)} kg", modifier = Modifier.weight(1f))
-                    IconButton(onClick = { viewModel.deleteWeight(entry) }) {
-                        Icon(Icons.Filled.Delete, contentDescription = "Delete weigh-in from ${entry.date}")
+                TrackerPanel(Modifier.fillMaxWidth()) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(start = 14.dp, end = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(Modifier.weight(1f).padding(vertical = 8.dp)) {
+                            Text("${oneDecimal(entry.weightKg)} kg", style = MaterialTheme.typography.titleMedium)
+                            Text(entry.date, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        IconButton(onClick = { viewModel.deleteWeight(entry) }) {
+                            Icon(Icons.Filled.Delete, contentDescription = "Delete weigh-in from ${entry.date}")
+                        }
                     }
                 }
             }

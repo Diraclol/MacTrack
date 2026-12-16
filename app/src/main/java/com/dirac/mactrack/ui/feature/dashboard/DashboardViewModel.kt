@@ -56,7 +56,8 @@ class DashboardViewModel(
     // Average over the days in the last 7 that actually have a log (not diluted by empty days).
     val weeklyAvg: StateFlow<WeeklyAvg> =
         mealEntryRepository.getDailyTotals(LocalDate.now().minusDays(6).toString())
-            .map { daily ->
+            .map { totals ->
+                val daily = totals.filter { it.date <= today }
                 val n = daily.size.coerceAtLeast(1)
                 WeeklyAvg(
                     cal = daily.sumOf { it.calories } / n,
@@ -72,7 +73,8 @@ class DashboardViewModel(
     // entries since 6 days ago and averages per logged day (a day is a query, not a stored total).
     val weeklyNutrientAvg: StateFlow<NutrientAvg> =
         mealEntryRepository.getEntriesSince(LocalDate.now().minusDays(6).toString())
-            .map { entries ->
+            .map { history ->
+                val entries = history.filter { it.date <= today }
                 val byDay = entries.groupBy { it.date }
                 val n = byDay.size.coerceAtLeast(1)
                 NutrientAvg(

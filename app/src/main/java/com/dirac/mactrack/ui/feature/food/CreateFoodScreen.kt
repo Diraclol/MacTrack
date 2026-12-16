@@ -23,8 +23,8 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.QrCodeScanner
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Card
-import androidx.compose.material3.FilterChip
+import com.dirac.mactrack.ui.common.TrackerPanel
+import com.dirac.mactrack.ui.common.TrackerChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -219,7 +219,7 @@ fun CreateFoodScreen(
 
             // Identity card: name full width, brand + barcode share a row to save space.
             item {
-                Card(modifier = Modifier.fillMaxWidth()) {
+                TrackerPanel(modifier = Modifier.fillMaxWidth()) {
                     Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         OutlinedTextField(
                             value = name,
@@ -263,7 +263,7 @@ fun CreateFoodScreen(
 
             // Serving size + unit.
             item {
-                Card(modifier = Modifier.fillMaxWidth()) {
+                TrackerPanel(modifier = Modifier.fillMaxWidth()) {
                     Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text("Serving size", style = MaterialTheme.typography.labelLarge)
                         Text("A number and a unit, e.g. 1 bar or 38 g", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -281,7 +281,7 @@ fun CreateFoodScreen(
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             UNITS.forEach { u ->
-                                FilterChip(selected = servingUnit == u, onClick = { servingUnit = u }, label = { Text(u) })
+                                TrackerChip(selected = servingUnit == u, onClick = { servingUnit = u }, label = { Text(u) })
                             }
                         }
                     }
@@ -290,7 +290,7 @@ fun CreateFoodScreen(
 
             // Live summary.
             item {
-                Card(modifier = Modifier.fillMaxWidth()) {
+                TrackerPanel(modifier = Modifier.fillMaxWidth()) {
                     Row(
                         modifier = Modifier.fillMaxWidth().padding(16.dp),
                         verticalAlignment = Alignment.CenterVertically,

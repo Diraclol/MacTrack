@@ -50,7 +50,9 @@ class MealLogViewModel(
     fun shiftDay(delta: Long) { logDateStore.set(logDateStore.current().plusDays(delta)) }
     fun goToToday() { logDateStore.today() }
 
-    val goal: StateFlow<Goal?> = goalRepository.getLatestGoal()
+    @OptIn(ExperimentalCoroutinesApi::class)
+    val goal: StateFlow<Goal?> = logDateStore.date
+        .flatMapLatest { goalRepository.getGoalForDate(it) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
 
     // The full portion list for the entry being edited in the bottom sheet, loaded lazily so

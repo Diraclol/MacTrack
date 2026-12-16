@@ -13,8 +13,8 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.FilterChip
+import com.dirac.mactrack.ui.common.TrackerPanel
+import com.dirac.mactrack.ui.common.TrackerChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -152,7 +152,7 @@ private fun AlgoReassess(
     ChipGroup("Protein", ProteinLevel.entries, protein, { pretty(it.name) }) { protein = it }
     ChipGroup("Fat", FatLevel.entries, fat, { pretty(it.name) }) { fat = it }
 
-    Card(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(20.dp)) {
+    TrackerPanel(modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text("Maintenance (TDEE): ${maintenance.roundToInt()} cal", style = MaterialTheme.typography.bodyMedium)
             Text("Target: ${targets.calories.roundToInt()} cal", style = MaterialTheme.typography.titleSmall)
@@ -218,7 +218,7 @@ private fun <T> ChipGroup(label: String, options: List<T>, selected: T, labelOf:
         horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         options.forEach { option ->
-            FilterChip(selected = selected == option, onClick = { onSelect(option) }, label = { Text(labelOf(option)) })
+            TrackerChip(selected = selected == option, onClick = { onSelect(option) }, label = { Text(labelOf(option)) })
         }
     }
 }

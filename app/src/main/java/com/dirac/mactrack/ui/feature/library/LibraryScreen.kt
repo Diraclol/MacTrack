@@ -32,7 +32,8 @@ import androidx.compose.material.icons.filled.Restaurant
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.Card
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
+import com.dirac.mactrack.ui.common.TrackerChip
+import com.dirac.mactrack.ui.common.TrackerPanel
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -110,11 +111,10 @@ fun LibraryScreen(
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             KITCHEN_TABS.forEachIndexed { i, title ->
-                FilterChip(
+                TrackerChip(
                     selected = tab == i,
                     onClick = { tab = i },
-                    label = { Text(title) },
-                    shape = RoundedCornerShape(50)
+                    label = { Text(title) }
                 )
             }
         }
@@ -123,19 +123,20 @@ fun LibraryScreen(
             modifier = Modifier.fillMaxWidth().weight(1f).padding(horizontal = 16.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            item { Text("Saved", style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(vertical = 4.dp)) }
-
             if (showRecipes) {
+                if (tab == 0 && recipes.isNotEmpty()) item { Text("Recipes", style = MaterialTheme.typography.titleMedium) }
                 items(items = recipes, key = { "r_" + it.recipe.id }) { summary ->
                     RecipeRow(summary = summary, onOpen = { onOpenRecipe(summary.recipe.id) }, onDelete = { viewModel.deleteRecipe(summary.recipe) })
                 }
             }
             if (showFoods) {
+                if (tab == 0 && foods.isNotEmpty()) item { Text("Foods", style = MaterialTheme.typography.titleMedium) }
                 items(items = foods, key = { "f_" + it.id }) { food ->
                     FoodRow(food = food, onOpen = { onOpenFood(food.id) }, onDelete = { viewModel.deleteFood(food) })
                 }
             }
             if (showMeals) {
+                if (tab == 0 && meals.isNotEmpty()) item { Text("Meals", style = MaterialTheme.typography.titleMedium) }
                 items(items = meals, key = { "m_" + it.template.id }) { summary ->
                     MealRow(summary = summary, onOpen = { onOpenMeal(summary.template.id) }, onDelete = { viewModel.deleteMeal(summary.template) })
                 }
@@ -199,10 +200,10 @@ private fun SwipeToDeleteRow(
         scope.launch { offsetX.snapTo((offsetX.value + delta).coerceIn(-revealPx, 0f)) }
     }
     Box(modifier = Modifier.fillMaxWidth()) {
-        Box(
+        if (offsetX.value < 0f) Box(
             modifier = Modifier
                 .matchParentSize()
-                .clip(RoundedCornerShape(12.dp))
+                .clip(MaterialTheme.shapes.large)
                 .background(MaterialTheme.colorScheme.errorContainer),
             contentAlignment = Alignment.CenterEnd
         ) {
@@ -210,7 +211,7 @@ private fun SwipeToDeleteRow(
                 Icon(Icons.Filled.Delete, contentDescription = deleteLabel, tint = MaterialTheme.colorScheme.onErrorContainer)
             }
         }
-        Card(
+        TrackerPanel(
             modifier = Modifier
                 .fillMaxWidth()
                 .offset { IntOffset(offsetX.value.roundToInt(), 0) }

@@ -1,9 +1,15 @@
 package com.dirac.mactrack.data.cart
 
+import com.dirac.mactrack.data.entity.MealEntry
+import com.dirac.mactrack.data.food.FoodDetail
 import com.dirac.mactrack.data.food.Nutrients
+import com.dirac.mactrack.data.food.PortionUnit
+import com.dirac.mactrack.data.food.loggedNutrients
+import com.dirac.mactrack.data.food.stagePortion
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import java.util.UUID
 
 data class CartItem(
@@ -15,14 +21,67 @@ data class CartItem(
     val nutrients: Nutrients,
     val sourceType: String = "unknown",
     val sourceId: String? = null,
-    val unitLabel: String? = null
-)
+    val unitLabel: String,
+    val units: List<PortionUnit>
+) {
+    fun withPortion(amount: Double, unit: PortionUnit): CartItem {
+        if (amount == this.amount && unit.label == unitLabel) return this
+        val portion = stagePortion(amount, unit)
+        return copy(
+            amount = amount,
+            quantity = portion.quantity,
+            unit = portion.unit,
+            nutrients = portion.nutrients,
+            unitLabel = unit.label,
+            units = (units + unit).distinctBy { it.label }
+        )
+    }
+}
+
+fun FoodDetail.toCartItem(
+    amount: Double,
+    unit: PortionUnit,
+    sourceType: String,
+    sourceId: String?
+): CartItem {
+    val portion = stagePortion(amount, unit)
+    return CartItem(
+        name = name, quantity = portion.quantity, amount = amount, unit = portion.unit,
+        nutrients = portion.nutrients, sourceType = sourceType, sourceId = sourceId,
+        unitLabel = unit.label, units = (units + unit).distinctBy { it.label }
+    )
+}
+
+// Repeat the exact logged portion even when the original food has changed or is offline.
+fun MealEntry.toCartItem(): CartItem {
+    val nutrients = loggedNutrients()
+    val label = unitLabel ?: unit
+    val portionAmount = amount.takeIf { it.isFinite() && it > 0.0 } ?: 1.0
+    val grams = quantity.takeIf { unit == "g" && it.isFinite() && it > 0.0 }
+        ?.div(portionAmount)
+    val perUnit = nutrients * (1.0 / portionAmount)
+    val units = buildList {
+        add(PortionUnit(label, perUnit, grams))
+        if (grams != null && label != "g") {
+            add(PortionUnit("g", perUnit * (1.0 / grams), 1.0))
+        }
+    }
+    return CartItem(
+        name = foodName, quantity = quantity, amount = amount, unit = unit, nutrients = nutrients,
+        sourceType = sourceType, sourceId = sourceId, unitLabel = label, units = units
+    )
+}
 
 class CartRepository {
     private val _items = MutableStateFlow<List<CartItem>>(emptyList())
     val items: StateFlow<List<CartItem>> = _items.asStateFlow()
 
-    fun add(item: CartItem) { _items.value = _items.value + item }
-    fun remove(id: String) { _items.value = _items.value.filterNot { it.id == id } }
+    fun add(item: CartItem) = addAll(listOf(item))
+    fun addAll(items: List<CartItem>) { _items.update { it + items } }
+    fun remove(id: String) { _items.update { items -> items.filterNot { it.id == id } } }
+    fun updatePortion(id: String, amount: Double, unit: PortionUnit) {
+        if (!amount.isFinite() || amount <= 0.0) return
+        _items.update { items -> items.map { if (it.id == id) it.withPortion(amount, unit) else it } }
+    }
     fun clear() { _items.value = emptyList() }
 }
