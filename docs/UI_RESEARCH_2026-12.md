@@ -54,22 +54,72 @@ screenshot captions, not from using the apps, so treat spatial detail as approxi
    used serving, stage several foods and log once.
 3. **Let the user choose the view** (consumed vs remaining) and remember the choice.
 
-## 2. Gap list for MacTrack (proposed order, each one small and buildable)
+## 2. Roadmap (from the five detailed reports)
 
-| # | Change | Source | Size | Needs a decision? |
+Detailed reports, each fact with its source URL: [ui-research/](ui-research/)
+1. MacroFactor food logging, 2. MacroFactor dashboard and navigation, 3. MacrosFirst,
+4. user sentiment across trackers, 5. MacTrack UI inventory (file:line, theme, per-gap files).
+
+### What MacTrack already has (do not rebuild)
+Hour-based timeline (MacroFactor's model), grouped search (Recent, favourites, custom, common,
+branded), a `+` on each result that stages the default serving, a staging queue with "Log N",
+Quick add, pinned favourite units, "Duplicate & edit" for database foods, barcode with torch and
+gallery, AI photo and text logging, reorderable micronutrient tiles.
+
+### What the evidence agrees on
+- **Fewest taps to log, and never add taps in a redesign.** The strongest signal in user reviews;
+  the MyFitnessPal 2026 redesign that hid the diary is the cautionary case.
+- **Adherence-neutral colour.** MacroFactor uses neutral rings and a target line that turns bold
+  when met; MacrosFirst makes "overages in red" an optional setting. Red overage is linked to
+  anxiety in advocacy and press sources.
+- **Show remaining and consumed together, and remember the user's choice.**
+- **Stable lists.** Recents must not reorder while typing; whole foods must not be buried under
+  branded results.
+
+### Phase A: foundations (no visible change except A2)
+| # | Change | Size |
+|---|---|---|
+| A1 | `ui/theme/Dimens.kt` spacing tokens; one shared `MacroPill`; one shared `NutrientTile` (Today and Dashboard currently duplicate both) | S |
+| A2 | Neutral over-goal colour role; Today bar and ring stop using `colorScheme.error` (was G1) | XS |
+| A3 | Today fixes from section 3: header keys, stale header map, `remember` totals, dp swipe threshold | S |
+| A4 | TalkBack custom actions for swipe-delete, long-press move and tile reorder | S |
+
+### Phase B: Food Log (MacroFactor look)
+| # | Change | Source | Size | Decision |
 |---|---|---|---|---|
-| G1 | Over-goal bars and rings use a neutral colour, not `colorScheme.error` | Both | XS | No (already the documented rule) |
-| G2 | Week strip: small calorie ring in each day cell | MacroFactor | S | No |
-| G3 | Totals card: page dots instead of (or as well as) the mode chips, and a "Totals view" default that persists | MacroFactor | S | Yes: keep the chips? |
-| G4 | Number pad "by macro" mode: pick P, C, F or kcal, type the target, the serving is solved | Both | M | Yes: which fields, and rounding |
-| G5 | Micronutrient tiles: floor / target / ceiling bar instead of a single soft target | MacroFactor | M | Yes: where do floors and ceilings come from |
-| G6 | Docked search bar: AI-camera shortcut beside barcode (opens the existing AI photo flow) | MacroFactor | S | No |
-| G7 | Cart review: per-item effect on remaining macros before "Log N foods" | MacrosFirst | M | No |
-| G8 | Day notes card in the log | Both | M (needs a schema change, v9 to v10) | Yes |
-| G9 | Dashboard: week "Nutrition and targets" widget with tap-a-day; widget reorder | MacroFactor | L | Yes |
+| B1 | Week strip: a small neutral calorie ring in each day cell; optional marker when within 5% of goal | MF, MFirst | S | Star marker or not |
+| B2 | Summary card as a pager with dots (remaining, consumed/goal, rings); last view remembered | MF | S | Keep the mode chips? |
+| B3 | Per-hour `+` (adds at that hour) and an option to hide empty hours | MF | S | No |
+| B4 | Tap to select entries, then a bottom bar with Copy, Move, Remove; paste to an hour or another date | MF | M | No |
+| B5 | Day notes card at the bottom of the day | MF, MFirst | M, schema v9 to v10 | Yes |
 
-Out of scope: per-meal goals (MacTrack is time-based by design), the shortcuts toolbar, paywall
-and account flows.
+### Phase C: logging flow
+| # | Change | Source | Size | Decision |
+|---|---|---|---|---|
+| C1 | Search header: today's remaining calories and the staged count with a commit check | MF | S | No |
+| C2 | Queue review shows each item's effect on remaining macros (was G7) | MFirst | M | No |
+| C3 | Number pad "by macro" swap: type P, C, F or kcal and the serving is solved (was G4) | MF, MFirst | M | Rounding rule |
+| C4 | Pre-search "go-to" foods for the current hour (by recency and frequency), above Recent | MF | M | No |
+| C5 | AI camera shortcut beside barcode in the docked search bar (was G6) | MF | S | No |
+
+### Phase D: Dashboard and nutrients
+| # | Change | Source | Size | Decision |
+|---|---|---|---|---|
+| D1 | Week bars with a target line that turns bold when met; tap a day to focus, tap again for the week | MF | L | Yes |
+| D2 | Dashboard sections that can be reordered and hidden, with "See all" | MF | M | Which sections |
+| D3 | Micronutrient min / target / max range bars (was G5) | MF, MFirst | M | Where ranges come from |
+| D4 | Food layout settings with live preview (text size, coloured macros, density) | MFirst | M | Later |
+
+Not planned: per-meal goals (MacTrack is time-based), named day-type targets, a shortcuts toolbar,
+energy balance and expenditure widgets (wait for the adaptive expenditure engine), paywall and
+account flows.
+
+Tests to update with B2 and A2: existing UI tests assert "1850 left", "250/2100" and the chips
+"Remaining", "Logged" and "Rings".
+
+Docs note: `CLAUDE.md` says the bottom nav is a floating pill with three tabs, but the code uses a
+stock `NavigationBar` with up to four tabs (`MacTrackApp.kt:83`), and `QuickAddScreen.kt` has no
+route (the live Quick add is `QuickAddTab` in `UnifiedSearchScreen.kt`).
 
 ## 3. `modern-jetpack-compose` review of `ui/feature/today/TodayScreen.kt`
 
