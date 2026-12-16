@@ -397,7 +397,7 @@ private fun TotalStat(modifier: Modifier, label: String, consumed: Double, goal:
         else -> "$left left"
     }
     // Bar scaled so the goal sits at 80% of the width; a perpendicular tick marks the goal, and the
-    // fill runs past it (turning red) once you're over.
+    // fill runs past it with a neutral colour once you're over.
     val scaleMax = if (has) goal * 1.25 else 1.0
     val fillFrac = if (has) (consumed / scaleMax).coerceIn(0.0, 1.0).toFloat() else 0f
     val over = has && consumed > goal
@@ -409,7 +409,7 @@ private fun TotalStat(modifier: Modifier, label: String, consumed: Double, goal:
         ) {
             Box(
                 modifier = Modifier.fillMaxWidth(fillFrac).fillMaxHeight().clip(RoundedCornerShape(3.dp))
-                    .background(if (over) MaterialTheme.colorScheme.error else color)
+                    .background(if (over) com.dirac.mactrack.ui.theme.OverGoalColor else color)
             )
             if (has) {
                 Box(
@@ -422,14 +422,14 @@ private fun TotalStat(modifier: Modifier, label: String, consumed: Double, goal:
 }
 
 // The rings view of the totals (cycled to by swiping the totals row): one circular progress ring per
-// macro toward its goal, over-goal turning red, with the consumed value in the center.
+// macro toward its goal, using a neutral over-goal colour, with the consumed value in the center.
 @Composable
 private fun TotalRing(modifier: Modifier, label: String, consumed: Double, goal: Double, color: Color) {
     val has = goal > 0.0
     val frac = if (has) (consumed / goal).coerceIn(0.0, 1.0).toFloat() else 0f
     val over = has && consumed > goal
     val track = MaterialTheme.colorScheme.surfaceVariant
-    val ringColor = if (over) MaterialTheme.colorScheme.error else color
+    val ringColor = if (over) com.dirac.mactrack.ui.theme.OverGoalColor else color
     Column(
         modifier = modifier,
         horizontalAlignment = Alignment.CenterHorizontally,
