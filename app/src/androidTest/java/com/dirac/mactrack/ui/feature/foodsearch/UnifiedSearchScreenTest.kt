@@ -4,6 +4,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -44,7 +45,7 @@ class UnifiedSearchScreenTest {
     val compose = createEmptyComposeRule()
 
     @Test
-    fun headerUsesSelectedDaysGoalAndLogsStagedEntryAtTargetHour() {
+    fun headerAndQueueReviewUseSelectedDaysGoalsAndLogAtTargetHour() {
         val date = LocalDate.of(2026, 5, 1)
         val dateStore = LogDateStore().apply { set(date) }
         val cart = CartRepository()
@@ -89,6 +90,18 @@ class UnifiedSearchScreenTest {
                 compose.runOnIdle { cart.add(item) }
                 compose.onNodeWithText("1 staged").assertIsDisplayed()
                 compose.onNodeWithText("1850 kcal left").assertIsDisplayed()
+                val second = existing.copy(foodName = "Pasta", calories = 1700.0, proteinG = 5.0,
+                    carbG = 220.0, fatG = 2.0).toCartItem()
+                compose.runOnIdle { cart.add(second) }
+                compose.onNodeWithText("2 queued · Review").performClick()
+                compose.onNodeWithText("1600 kcal left").assertIsDisplayed()
+                compose.onNodeWithText("90 g left").assertIsDisplayed()
+                compose.onAllNodesWithText("100 kcal over").assertCountEquals(2)
+                compose.onAllNodesWithText("40 g over").assertCountEquals(2)
+                compose.onNodeWithContentDescription("Remove Pasta").performClick()
+                compose.onAllNodesWithText("100 kcal over").assertCountEquals(0)
+                compose.onAllNodesWithText("1600 kcal left").assertCountEquals(2)
+                compose.onNodeWithText("Back to search").performClick()
                 compose.onNodeWithContentDescription("Log 1 staged entry").performClick()
                 compose.waitUntil(timeoutMillis = 10_000) { logged.get() }
                 val saved = checkNotNull(runBlocking { database.mealEntryDao().getById(item.id) })
