@@ -9,6 +9,10 @@ import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.performClick
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.room.Room
@@ -101,13 +105,21 @@ class UnifiedSearchScreenTest {
                 compose.onNodeWithContentDescription("Remove Pasta").performClick()
                 compose.onAllNodesWithText("100 kcal over").assertCountEquals(0)
                 compose.onAllNodesWithText("1600 kcal left").assertCountEquals(2)
+                compose.onNodeWithText("Edit").performClick()
+                compose.onNode(hasText("Fat") and hasAnyAncestor(isDialog()) and hasClickAction())
+                    .performClick()
+                compose.onNode(hasText("1") and hasAnyAncestor(isDialog())).performClick()
+                compose.onNodeWithText("Calculated serving: 0.14 serving").assertIsDisplayed()
+                compose.onNodeWithText("Save").performClick()
                 compose.onNodeWithText("Back to search").performClick()
                 compose.onNodeWithContentDescription("Log 1 staged entry").performClick()
                 compose.waitUntil(timeoutMillis = 10_000) { logged.get() }
                 val saved = checkNotNull(runBlocking { database.mealEntryDao().getById(item.id) })
                 assertEquals(date.toString(), saved.date)
                 assertEquals(12 * 60, saved.timeMinutes)
-                assertEquals(250.0, saved.calories, 0.0)
+                assertEquals(1.0 / 7.0, saved.amount, 0.0)
+                assertEquals(saved.amount, saved.quantity, 0.0)
+                assertEquals(250.0 / 7.0, saved.calories, 1e-12)
                 assertEquals(emptyList<Any>(), cart.items.value)
             }
         } finally {

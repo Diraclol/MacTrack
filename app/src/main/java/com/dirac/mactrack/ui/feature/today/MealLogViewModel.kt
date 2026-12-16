@@ -101,9 +101,9 @@ class MealLogViewModel(
     }
 
     // Rewrite an entry to a new amount + unit using that unit's per-unit values (same row id).
-    fun updateEntry(entry: MealEntry, amount: Double, unit: PortionUnit) {
+    fun updateEntry(entry: MealEntry, amount: Double, unit: PortionUnit, keepExactQuantity: Boolean = false) {
         if (amount <= 0.0) return
-        val staged = stagePortion(amount, unit)
+        val staged = stagePortion(amount, unit, keepExactQuantity)
         val s = staged.nutrients
         viewModelScope.launch {
             mealEntryRepository.logEntry(

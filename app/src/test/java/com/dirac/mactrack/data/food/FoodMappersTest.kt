@@ -14,6 +14,24 @@ import org.junit.Test
 // into the one shape the detail/cart/log path consumes. These lock down that math.
 class FoodMappersTest {
 
+    @Test
+    fun targetPortionKeepsUnroundedAmountQuantityAndNutrients() {
+        val unit = PortionUnit("serving", Nutrients.ZERO.copy(protein = 45.0, kcal = 250.0), 100.0)
+        val amount = requireNotNull(portionAmountForTarget(7.0, unit.per.protein))
+        val staged = stagePortion(amount, unit, keepExactQuantity = true)
+        assertEquals(7.0 / 45.0, amount, 0.0)
+        assertEquals(100.0 * amount, staged.quantity, 0.0)
+        assertEquals(7.0, staged.nutrients.protein, 1e-12)
+    }
+
+    @Test
+    fun targetWithNoNutrientOrInvalidInputCannotProduceAPortion() {
+        assertNull(portionAmountForTarget(12.0, 0.0))
+        assertNull(portionAmountForTarget(0.0, 5.0))
+        assertNull(portionAmountForTarget(Double.NaN, 5.0))
+        assertNull(portionAmountForTarget(Double.MAX_VALUE, 0.01))
+    }
+
     private fun food(
         id: String,
         cal: Double,
