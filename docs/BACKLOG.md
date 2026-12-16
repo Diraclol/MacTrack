@@ -68,17 +68,17 @@ before release at the user’s request.
       rollout — is in [SUPABASE_PLAN.md](SUPABASE_PLAN.md). Parked post-release.
 - [ ] **ACCT-2: Shared food database.** A moderated `shared_foods` table Btesters can grow, with
       server-side validation and rate-limiting so it can't be poisoned. SUPABASE_PLAN §2b/§3; Phase 4.
-- [~] **AI-1: Vision extras (opt-in, bring-your-own Gemini key).** Photo + a weight for a more accurate
+- [x] **AI-1: Vision extras (opt-in, bring-your-own Gemini key).** Photo + a weight for a more accurate
       estimate; a menu photo -> cutting/bulking suggestion. Provider defaults to Gemini (bring-your-own AI
       Studio key; model access and quotas vary). Slices 1-3 (chat, vision, log-this) already shipped; these
       are further use cases. Photo weight input is built: optional grams beside the attachment,
       dot/comma decimals, validated before Send, included in the visible user message and cleared
       when the attachment is removed/replaced/sent. Menu-photo assistance now requires an explicit
       Cutting/Bulking choice per photo and keeps comparisons advisory, with no log/save actions.
-      A real 417 g Nutrition5k fruit-photo trial passed; range-aware nutrition review remains
-      because current parsing selects range lower endpoints. See [comparison](validation/AI1_REAL_FOOD.md).
-      Debug build, 65 JVM tests, 15 offline emulator tests and
-      two live synthetic-menu trials pass, 2026-12-16. See [AI1_PLAN.md](AI1_PLAN.md).
+      A real 417 g Nutrition5k fruit-photo trial passed ([comparison](validation/AI1_REAL_FOOD.md)),
+      and range-aware nutrition review (`943efe7`) now prefills midpoints while showing original
+      ranges. Debug build, 65+ JVM tests, 29 offline emulator tests, and two live synthetic-menu
+      trials pass, 2026-12-16. See [AI1_PLAN.md](AI1_PLAN.md).
       The key stays encrypted, never embedded.
 - [x] **AI-3: Read-only tools and daily context.** Reopened and verified at the user’s request,
       2026-12-16. Saved/CNF food search, OFF barcode lookup and selected-day historical goals/totals
