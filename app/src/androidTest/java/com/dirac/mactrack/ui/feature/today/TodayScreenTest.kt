@@ -2,8 +2,11 @@ package com.dirac.mactrack.ui.feature.today
 
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotSelected
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
@@ -110,7 +113,9 @@ class TodayScreenTest {
 
         compose.onNodeWithText(startHeader).assertIsDisplayed()
         compose.onNode(hasClickAction() and hasText(targetDate.dayOfMonth.toString()))
+            .assertIsNotSelected()
             .performTouchInput { click() }
+        compose.onNode(hasClickAction() and hasText(targetDate.dayOfMonth.toString())).assertIsSelected()
         compose.onNodeWithText(targetHeader).assertIsDisplayed()
         compose.onNodeWithText(startHeader).assertDoesNotExist()
     }
@@ -147,6 +152,33 @@ class TodayScreenTest {
         }
         compose.onNodeWithText("2100 left").assertIsDisplayed()
         assertNull(runBlocking { database.mealEntryDao().getById("test-yogurt") })
+    }
+
+    @Test
+    fun foodRowActionsMoveAndDeleteWithoutGestures() {
+        runBlocking {
+            val entry = requireNotNull(database.mealEntryDao().getById("test-yogurt"))
+            database.mealEntryDao().insert(entry.copy(id = "test-lunch", foodName = "Lunch", timeMinutes = 720))
+        }
+        compose.waitUntil(timeoutMillis = 10_000) {
+            compose.onAllNodesWithText("12 PM").fetchSemanticsNodes().isNotEmpty()
+        }
+        invokeYogurtAction("Move to 12 PM")
+        compose.waitUntil(timeoutMillis = 10_000) {
+            compose.onAllNodesWithText("8 AM").fetchSemanticsNodes().isEmpty()
+        }
+        assertEquals(720, runBlocking { database.mealEntryDao().getById("test-yogurt") }?.timeMinutes)
+        invokeYogurtAction("Delete Greek yogurt")
+        compose.waitUntil(timeoutMillis = 10_000) {
+            compose.onAllNodesWithText("Greek yogurt").fetchSemanticsNodes().isEmpty()
+        }
+        assertNull(runBlocking { database.mealEntryDao().getById("test-yogurt") })
+    }
+
+    private fun invokeYogurtAction(label: String) {
+        val actions = compose.onNodeWithText("Greek yogurt").fetchSemanticsNode()
+            .config[SemanticsActions.CustomActions]
+        compose.runOnIdle { check(actions.single { it.label == label }.action()) }
     }
 
     @Test

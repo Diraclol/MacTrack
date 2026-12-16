@@ -1,6 +1,5 @@
 package com.dirac.mactrack.ui.common
 
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
@@ -8,6 +7,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 
@@ -41,10 +43,17 @@ fun NutrientTile(
             )
         }
     }
-    if (dashboard) {
-        Surface(modifier = modifier.clickable(onClick = onClick), color = MaterialTheme.colorScheme.surfaceVariant,
-            shape = RoundedCornerShape(14.dp)) { content() }
-    } else {
-        Card(modifier = modifier.fillMaxWidth().clickable(onClick = onClick)) { content() }
+    Card(
+        onClick = onClick,
+        modifier = (if (dashboard) modifier else modifier.fillMaxWidth()).semantics { role = Role.Button },
+        shape = if (dashboard) RoundedCornerShape(14.dp) else CardDefaults.shape,
+        colors = if (dashboard) {
+            CardDefaults.cardColors(
+                containerColor = MaterialTheme.colorScheme.surfaceVariant,
+                contentColor = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        } else CardDefaults.cardColors()
+    ) {
+        content()
     }
 }

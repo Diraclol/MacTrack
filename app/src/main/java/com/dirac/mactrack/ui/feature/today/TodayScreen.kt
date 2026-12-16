@@ -55,6 +55,7 @@ import com.dirac.mactrack.ui.common.NutrientRing
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
@@ -74,9 +75,16 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -98,6 +106,7 @@ import com.dirac.mactrack.ui.theme.FiberColor
 import com.dirac.mactrack.ui.theme.CaffeineColor
 import com.dirac.mactrack.ui.theme.ThemeViewModel
 import java.time.LocalDate
+import java.time.format.DateTimeFormatter
 import java.time.format.TextStyle
 import java.util.Locale
 import kotlin.math.roundToInt
@@ -287,6 +296,7 @@ fun TodayScreen(
                         onClick = { editing = entry },
                         onDelete = { viewModel.deleteEntry(entry) },
                         onMove = { targetHour -> viewModel.moveEntryToHour(entry, targetHour) },
+                        otherHours = byHour.keys - hour,
                         resolveHourAt = resolveHourAt
                     )
                 }
@@ -482,40 +492,67 @@ private fun NutrientBox(
 
     val spacing = Spacing.sm
     val density = LocalDensity.current
+    val leftStep = if (LocalLayoutDirection.current == LayoutDirection.Ltr) -1 else 1
+
+    fun reorderTile(tileKey: String, step: Int): Boolean {
+        val index = working.indexOf(tileKey)
+        val target = index + step
+        if (dragKey != null || index < 0 || target !in working.indices) return false
+        working = working.toMutableList().apply { add(target, removeAt(index)) }
+        onReorder(working)
+        return true
+    }
+
     BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
         val n = working.size
         // Center-to-center distance between adjacent equal-width cards.
         val stepPx = with(density) { ((maxWidth - spacing * (n - 1)) / n + spacing).toPx() }
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(spacing)) {
-            working.forEach { key ->
-                val d = data[key] ?: return@forEach
-                val dragging = key == dragKey
-                Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .zIndex(if (dragging) 1f else 0f)
-                        .offset { IntOffset(if (dragging) dragDx.roundToInt() else 0, 0) }
-                        .pointerInput(key) {
-                            detectDragGesturesAfterLongPress(
-                                onDragStart = { dragKey = key; dragDx = 0f },
-                                onDragEnd = { dragKey = null; dragDx = 0f; onReorder(working) },
-                                onDragCancel = { dragKey = null; dragDx = 0f },
-                                onDrag = { change, amount ->
-                                    change.consume()
-                                    dragDx += amount.x
-                                    val idx = working.indexOf(key)
-                                    if (dragDx > stepPx / 2f && idx < working.size - 1) {
-                                        working = working.toMutableList().also { it.add(idx + 1, it.removeAt(idx)) }
-                                        dragDx -= stepPx
-                                    } else if (dragDx < -stepPx / 2f && idx > 0) {
-                                        working = working.toMutableList().also { it.add(idx - 1, it.removeAt(idx)) }
-                                        dragDx += stepPx
+            working.forEach { tileKey ->
+                val d = data[tileKey] ?: return@forEach
+                key(tileKey) {
+                    val dragging = tileKey == dragKey
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .zIndex(if (dragging) 1f else 0f)
+                            .offset { IntOffset(if (dragging) dragDx.roundToInt() else 0, 0) }
+                            .pointerInput(tileKey) {
+                                detectDragGesturesAfterLongPress(
+                                    onDragStart = { dragKey = tileKey; dragDx = 0f },
+                                    onDragEnd = { dragKey = null; dragDx = 0f; onReorder(working) },
+                                    onDragCancel = { dragKey = null; dragDx = 0f },
+                                    onDrag = { change, amount ->
+                                        change.consume()
+                                        dragDx += amount.x
+                                        val idx = working.indexOf(tileKey)
+                                        if (dragDx > stepPx / 2f && idx < working.size - 1) {
+                                            working = working.toMutableList().also { it.add(idx + 1, it.removeAt(idx)) }
+                                            dragDx -= stepPx
+                                        } else if (dragDx < -stepPx / 2f && idx > 0) {
+                                            working = working.toMutableList().also { it.add(idx - 1, it.removeAt(idx)) }
+                                            dragDx += stepPx
+                                        }
+                                    }
+                                )
+                            }
+                    ) {
+                        val index = working.indexOf(d.key)
+                        NutrientTile(
+                            d,
+                            modifier = Modifier.semantics {
+                                customActions = buildList {
+                                    if (index + leftStep in working.indices) {
+                                        add(CustomAccessibilityAction("Move left") { reorderTile(d.key, leftStep) })
+                                    }
+                                    if (index - leftStep in working.indices) {
+                                        add(CustomAccessibilityAction("Move right") { reorderTile(d.key, -leftStep) })
                                     }
                                 }
-                            )
-                        }
-                ) {
-                    NutrientTile(d, onClick = { onOpenNutrient(d.key) })
+                            },
+                            onClick = { onOpenNutrient(d.key) }
+                        )
+                    }
                 }
             }
         }
@@ -549,7 +586,8 @@ private fun DayNavigator(
                 Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, contentDescription = "Previous day")
             }
             Column(
-                modifier = Modifier.weight(1f).clip(RoundedCornerShape(8.dp)).clickable { onToday() },
+                modifier = Modifier.weight(1f).clip(RoundedCornerShape(8.dp))
+                    .clickable(onClickLabel = "Go to today", onClick = onToday),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 Text(fullDate(selected), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -594,6 +632,7 @@ private fun DayStrip(selected: LocalDate, today: LocalDate, onSelect: (LocalDate
 
 @Composable
 private fun DayCell(d: LocalDate, isSel: Boolean, isToday: Boolean, modifier: Modifier, onClick: () -> Unit) {
+    val dateLabel = d.format(DateTimeFormatter.ofPattern("EEEE, MMMM d", Locale.getDefault()))
     val shape = MaterialTheme.shapes.medium
     val skin = when {
         isSel -> Modifier.background(MaterialTheme.colorScheme.primaryContainer)
@@ -605,6 +644,10 @@ private fun DayCell(d: LocalDate, isSel: Boolean, isToday: Boolean, modifier: Mo
         modifier = modifier
             .clip(shape)
             .then(skin)
+            .semantics {
+                selected = isSel
+                contentDescription = dateLabel
+            }
             .clickable { onClick() }
             .padding(vertical = Spacing.sm),
         horizontalAlignment = Alignment.CenterHorizontally
@@ -633,6 +676,7 @@ private fun FoodCard(
     onClick: () -> Unit,
     onDelete: () -> Unit,
     onMove: (Int) -> Unit,
+    otherHours: Set<Int>,
     resolveHourAt: (Float) -> Int?
 ) {
     val revealPx = with(LocalDensity.current) { 76.dp.toPx() }
@@ -707,6 +751,20 @@ private fun FoodCard(
                         offsetX.animateTo(target)
                     }
                 )
+                .semantics {
+                    customActions = buildList {
+                        add(CustomAccessibilityAction("Delete ${entry.foodName}") {
+                            onDelete()
+                            true
+                        })
+                        otherHours.forEach { hour ->
+                            add(CustomAccessibilityAction("Move to ${hourLabel(hour)}") {
+                                onMove(hour)
+                                true
+                            })
+                        }
+                    }
+                }
                 .clickable {
                     if (offsetX.value != 0f) scope.launch { offsetX.animateTo(0f) } else onClick()
                 }
