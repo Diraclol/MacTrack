@@ -16,4 +16,7 @@ class MealEntryRepository(private val mealEntryDao: MealEntryDao) {
     suspend fun getEntry(id: String): MealEntry? = mealEntryDao.getById(id)
     fun getRecentDistinct(limit: Int): Flow<List<MealEntry>> = mealEntryDao.getRecentDistinct(limit)
     suspend fun deleteEntry(entry: MealEntry) = mealEntryDao.delete(entry)
+    suspend fun deleteEntries(entries: List<MealEntry>) = mealEntryDao.deleteAll(entries)
+    suspend fun moveEntries(ids: List<String>, date: String, timeMinutes: Int?) =
+        mealEntryDao.moveEntries(ids, date, timeMinutes, System.currentTimeMillis())
 }

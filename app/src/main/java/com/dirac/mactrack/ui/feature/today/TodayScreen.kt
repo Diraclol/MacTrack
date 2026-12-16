@@ -1,5 +1,6 @@
 package com.dirac.mactrack.ui.feature.today
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -29,17 +30,21 @@ import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Checklist
 import androidx.compose.material.icons.filled.LocalFireDepartment
 import androidx.compose.material.icons.filled.QrCodeScanner
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Checkbox
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -51,6 +56,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import com.dirac.mactrack.ui.common.NutrientRing
@@ -82,6 +88,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.selected
@@ -135,11 +142,13 @@ private fun displayQuantity(amount: Double, label: String): String {
     else "${servings(amount)} $label"
 }
 
-private fun hourLabel(hour: Int): String {
+internal fun hourLabel(hour: Int): String {
     val h12 = if (hour % 12 == 0) 12 else hour % 12
     val ampm = if (hour < 12) "AM" else "PM"
     return "$h12 $ampm"
 }
+
+private enum class BatchAction(val label: String) { Move("Move"), Paste("Paste"), Remove("Remove") }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -159,6 +168,21 @@ fun TodayScreen(
     val nutrientOrder by themeViewModel.nutrientOrder.collectAsState()
     val favoriteUnits by themeViewModel.favoriteUnits.collectAsState()
     val showEmptyHours by themeViewModel.showEmptyLogHours.collectAsState()
+    val copiedEntries by viewModel.copiedEntries.collectAsState()
+    val batchInProgress by viewModel.batchInProgress.collectAsState()
+    var selectedIds by remember(selectedDate) { mutableStateOf<Set<String>?>(null) }
+    val selection = selectedIds
+    val selectedEntries = entries.filter { it.id in selection.orEmpty() && it.date == selectedDate.toString() }
+    var batchAction by remember { mutableStateOf<BatchAction?>(null) }
+    var batchFailed by remember { mutableStateOf(false) }
+
+    fun finishBatch(success: Boolean) {
+        if (success) selectedIds = null else batchFailed = true
+    }
+
+    BackHandler(enabled = selection != null && batchAction == null) {
+        if (!batchInProgress) selectedIds = null
+    }
 
     val totalCal = remember(entries) { entries.sumOf { it.calories } }
     val totalP = remember(entries) { entries.sumOf { it.proteinG } }
@@ -326,13 +350,22 @@ fun TodayScreen(
                                 }
                             }
                         }
-                        IconButton(onClick = { onOpenSearchAtHour(hour) }) {
+                        IconButton(onClick = { onOpenSearchAtHour(hour) }, enabled = selection == null && !batchInProgress) {
                             Icon(Icons.Filled.Add, contentDescription = "Add food at ${hourLabel(hour)}")
                         }
                     }
                 }
                 items(items = hourEntries, key = { it.id }) { entry ->
-                    FoodCard(
+                    if (selection != null) {
+                        SelectableFoodCard(
+                            entry = entry,
+                            isSelected = entry.id in selection,
+                            enabled = !batchInProgress,
+                            onToggle = {
+                                selectedIds = if (entry.id in selection) selection - entry.id else selection + entry.id
+                            }
+                        )
+                    } else FoodCard(
                         entry = entry,
                         onClick = { editing = entry },
                         onDelete = { viewModel.deleteEntry(entry) },
@@ -344,25 +377,74 @@ fun TodayScreen(
             }
         }
 
-        Surface(
-            onClick = onOpenSearch,
-            shape = MaterialTheme.shapes.extraLarge,
-            color = MaterialTheme.colorScheme.surfaceContainerHigh,
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-            modifier = Modifier.fillMaxWidth().padding(top = Spacing.sm)
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = Spacing.lg, vertical = Spacing.large),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(Spacing.sm)
-            ) {
-                Icon(Icons.Filled.Search, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                Text("Search for a food", modifier = Modifier.weight(1f), color = MaterialTheme.colorScheme.onSurfaceVariant)
-                IconButton(onClick = onScanBarcode) {
-                    Icon(Icons.Filled.QrCodeScanner, contentDescription = "Scan a barcode", tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        if (selection != null) {
+            FoodLogSelectionBar(
+                count = selectedEntries.size,
+                busy = batchInProgress,
+                onCopy = {
+                    viewModel.copyEntries(selectedEntries)
+                    selectedIds = null
+                },
+                onMove = { batchAction = BatchAction.Move },
+                onRemove = { batchAction = BatchAction.Remove },
+                onCancel = { selectedIds = null }
+            )
+        } else {
+            if (copiedEntries.isNotEmpty()) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text("${copiedEntries.size} copied", modifier = Modifier.weight(1f))
+                    TextButton(onClick = { batchAction = BatchAction.Paste }, enabled = !batchInProgress) {
+                        Text("Paste")
+                    }
+                    TextButton(onClick = { viewModel.copyEntries(emptyList()) }, enabled = !batchInProgress) {
+                        Text("Clear")
+                    }
                 }
-}
+            }
+            FoodLogSearchDock(
+                onOpenSearch = onOpenSearch,
+                onScanBarcode = onScanBarcode,
+                canSelect = entries.isNotEmpty() && !batchInProgress,
+                onSelect = { selectedIds = emptySet() }
+            )
         }
+    }
+
+    val action = batchAction
+    if (action == BatchAction.Remove) {
+        AlertDialog(
+            onDismissRequest = { batchAction = null },
+            title = { Text("Remove selected entries?") },
+            text = { Text("${selectedEntries.size} selected entries will be removed from the log.") },
+            confirmButton = {
+                TextButton(enabled = selectedEntries.isNotEmpty(), onClick = {
+                    batchAction = null
+                    viewModel.removeEntries(selectedEntries, ::finishBatch)
+                }) { Text("Remove") }
+            },
+            dismissButton = { TextButton(onClick = { batchAction = null }) { Text("Cancel") } }
+        )
+    } else if (action != null) {
+        FoodLogDestinationDialog(
+            action = action.label,
+            initialDate = selectedDate,
+            onDismiss = { batchAction = null },
+            onConfirm = { date, hour ->
+                batchAction = null
+                if (action == BatchAction.Paste) viewModel.pasteEntries(date, hour, ::finishBatch)
+                else viewModel.moveEntries(selectedEntries, date, hour, ::finishBatch)
+            }
+        )
+    }
+    if (batchFailed) {
+        AlertDialog(
+            onDismissRequest = { batchFailed = false },
+            title = { Text("Couldn’t update the food log") },
+            confirmButton = { TextButton(onClick = { batchFailed = false }) { Text("OK") } }
+        )
     }
 
     val e = editing
@@ -440,6 +522,43 @@ fun TodayScreen(
                 ),
                 modifier = Modifier.padding(bottom = Spacing.xl)
             )
+        }
+    }
+}
+
+@Composable
+private fun FoodLogSearchDock(
+    onOpenSearch: () -> Unit,
+    onScanBarcode: () -> Unit,
+    canSelect: Boolean,
+    onSelect: () -> Unit
+) {
+    Surface(
+        onClick = onOpenSearch,
+        shape = MaterialTheme.shapes.extraLarge,
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        modifier = Modifier.fillMaxWidth().padding(top = Spacing.sm)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = Spacing.lg, vertical = Spacing.large),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(Spacing.sm)
+        ) {
+            Icon(Icons.Filled.Search, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(
+                "Search for a food",
+                modifier = Modifier.weight(1f),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            IconButton(onClick = onSelect, enabled = canSelect) {
+                Icon(Icons.Filled.Checklist, contentDescription = "Select entries")
+            }
+            IconButton(onClick = onScanBarcode) {
+                Icon(Icons.Filled.QrCodeScanner, contentDescription = "Scan a barcode", tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
         }
     }
 }
@@ -848,35 +967,61 @@ private fun FoodCard(
                     if (offsetX.value != 0f) scope.launch { offsetX.animateTo(0f) } else onClick()
                 }
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = Spacing.md, vertical = Spacing.sm),
-                horizontalArrangement = Arrangement.spacedBy(Spacing.medium),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                FoodThumbnail(foodEmoji(entry.foodName))
-                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(Spacing.xxs)) {
-                    Text(
-                        entry.foodName,
-                        style = MaterialTheme.typography.bodyMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    Text(
-                        "${displayQuantity(entry.amount, entry.unitLabel ?: entry.unit)} · ${entry.proteinG.roundToInt()}P ${entry.carbG.roundToInt()}C ${entry.fatG.roundToInt()}F",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-                Column(horizontalAlignment = Alignment.End) {
-                    Text(
-                        entry.calories.roundToInt().toString(),
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.Bold
-                    )
-                    Text("cal", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-            }
+            FoodCardContent(entry)
+        }
+    }
+}
+
+@Composable
+private fun SelectableFoodCard(
+    entry: MealEntry,
+    isSelected: Boolean,
+    enabled: Boolean,
+    onToggle: () -> Unit
+) {
+    Card(
+        shape = MaterialTheme.shapes.medium,
+        colors = CardDefaults.cardColors(
+            containerColor = if (isSelected) MaterialTheme.colorScheme.primaryContainer
+                else MaterialTheme.colorScheme.surfaceContainer
+        ),
+        modifier = Modifier.fillMaxWidth()
+            .toggleable(value = isSelected, enabled = enabled, role = Role.Checkbox) { onToggle() }
+    ) {
+        FoodCardContent(entry, isSelected)
+    }
+}
+
+@Composable
+private fun FoodCardContent(entry: MealEntry, isSelected: Boolean? = null) {
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = Spacing.md, vertical = Spacing.sm),
+        horizontalArrangement = Arrangement.spacedBy(Spacing.medium),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        if (isSelected != null) Checkbox(checked = isSelected, onCheckedChange = null)
+        FoodThumbnail(foodEmoji(entry.foodName))
+        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(Spacing.xxs)) {
+            Text(
+                entry.foodName,
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis
+            )
+            Text(
+                "${displayQuantity(entry.amount, entry.unitLabel ?: entry.unit)} · ${entry.proteinG.roundToInt()}P ${entry.carbG.roundToInt()}C ${entry.fatG.roundToInt()}F",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+        Column(horizontalAlignment = Alignment.End) {
+            Text(
+                entry.calories.roundToInt().toString(),
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.Bold
+            )
+            Text("cal", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }
