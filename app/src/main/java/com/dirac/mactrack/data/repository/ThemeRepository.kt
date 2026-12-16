@@ -1,6 +1,7 @@
 package com.dirac.mactrack.data.repository
 
 import android.content.Context
+import com.dirac.mactrack.ui.theme.FoodLogTotalsMode
 import com.dirac.mactrack.ui.theme.StartScreen
 import com.dirac.mactrack.ui.theme.ThemeMode
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -37,6 +38,18 @@ class ThemeRepository(context: Context) {
     // The order of the food-log micronutrient cards (user-draggable). Stored as CSV keys.
     private val _nutrientOrder = MutableStateFlow(loadNutrientOrder())
     val nutrientOrder: StateFlow<List<String>> = _nutrientOrder.asStateFlow()
+
+    private val _foodLogTotalsMode = MutableStateFlow(
+        FoodLogTotalsMode.entries.firstOrNull { it.name == prefs.getString("food_log_totals_mode", null) }
+            ?: FoodLogTotalsMode.Remaining
+    )
+    val foodLogTotalsMode: StateFlow<FoodLogTotalsMode> = _foodLogTotalsMode.asStateFlow()
+
+    fun setFoodLogTotalsMode(mode: FoodLogTotalsMode) {
+        if (_foodLogTotalsMode.value == mode) return
+        prefs.edit().putString("food_log_totals_mode", mode.name).apply()
+        _foodLogTotalsMode.value = mode
+    }
 
     // Up to 2 serving units the user pins to the FRONT of every food's serving picker. Stored as CSV
     // keys (see FAVORITE_UNIT_CATALOG). Empty by default (no favourites pinned).

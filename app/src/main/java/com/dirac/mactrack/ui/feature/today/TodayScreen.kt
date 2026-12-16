@@ -7,7 +7,6 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
-import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.layout.Arrangement
@@ -29,6 +28,7 @@ import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
@@ -64,6 +64,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -77,6 +78,7 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
@@ -107,6 +109,7 @@ import com.dirac.mactrack.ui.theme.PotassiumColor
 import com.dirac.mactrack.ui.theme.FiberColor
 import com.dirac.mactrack.ui.theme.CaffeineColor
 import com.dirac.mactrack.ui.theme.ThemeViewModel
+import com.dirac.mactrack.ui.theme.FoodLogTotalsMode
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.time.format.TextStyle
@@ -163,11 +166,17 @@ fun TodayScreen(
     val totalCaffeine = remember(entries) { entries.sumOf { it.caffeineMg } }
 
     val byHour = remember(entries) { entries.groupBy { it.timeMinutes / 60 }.toSortedMap() }
-    val swipeThresholdPx = with(LocalDensity.current) { 40.dp.toPx() }
 
     var editing by remember { mutableStateOf<MealEntry?>(null) }
-    // Totals view, cycled by swiping the row: 0 = "remaining", 1 = "eaten / goal", 2 = rings.
-    var statMode by rememberSaveable { mutableStateOf(0) }
+    val totalsPager = rememberPagerState(initialPage = themeViewModel.foodLogTotalsMode.value.ordinal) {
+        FoodLogTotalsMode.entries.size
+    }
+    val totalsScope = rememberCoroutineScope()
+    LaunchedEffect(totalsPager, themeViewModel) {
+        snapshotFlow { totalsPager.settledPage }.collect { page ->
+            themeViewModel.setFoodLogTotalsMode(FoodLogTotalsMode.entries[page])
+        }
+    }
     var showNutrients by rememberSaveable { mutableStateOf(false) }
 
     // Root-space vertical center of each hour header, so a long-press-dragged food row can resolve
@@ -199,37 +208,41 @@ fun TodayScreen(
             color = MaterialTheme.colorScheme.surfaceContainerHigh,
             modifier = Modifier.fillMaxWidth().padding(vertical = Spacing.md)
         ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = Spacing.lg, vertical = Spacing.large)
-                    .pointerInput(swipeThresholdPx) {
-                        var acc = 0f
-                        detectHorizontalDragGestures(
-                            onDragEnd = {
-                                // Swipe left = next view, right = previous; wrap around 3 modes.
-                                if (kotlin.math.abs(acc) > swipeThresholdPx) {
-                                    statMode = if (acc < 0f) (statMode + 1) % 3 else (statMode + 2) % 3
-                                }
-                                acc = 0f
-                            },
-                            onDragCancel = { acc = 0f }
-                        ) { _, dragAmount -> acc += dragAmount }
-                    },
-                horizontalArrangement = Arrangement.spacedBy(Spacing.md),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                if (statMode == 2) {
-                    TotalRing(Modifier.weight(1f), "Cal", totalCal, goal?.calorieGoal ?: 0.0, CalorieColor)
-                    TotalRing(Modifier.weight(1f), "P", totalP, goal?.proteinGoalG ?: 0.0, ProteinColor)
-                    TotalRing(Modifier.weight(1f), "C", totalC, goal?.carbGoalG ?: 0.0, CarbColor)
-                    TotalRing(Modifier.weight(1f), "F", totalF, goal?.fatGoalG ?: 0.0, FatColor)
-                } else {
-                    val totalMode = statMode == 1
-                    TotalStat(Modifier.weight(1f), "Cal", totalCal, goal?.calorieGoal ?: 0.0, CalorieColor, totalMode)
-                    TotalStat(Modifier.weight(1f), "P", totalP, goal?.proteinGoalG ?: 0.0, ProteinColor, totalMode)
-                    TotalStat(Modifier.weight(1f), "C", totalC, goal?.carbGoalG ?: 0.0, CarbColor, totalMode)
-                    TotalStat(Modifier.weight(1f), "F", totalF, goal?.fatGoalG ?: 0.0, FatColor, totalMode)
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                HorizontalPager(
+                    state = totalsPager,
+                    modifier = Modifier.fillMaxWidth().testTag("foodLogTotalsPager")
+                ) { page ->
+                    val mode = FoodLogTotalsMode.entries[page]
+                    Row(
+                        modifier = Modifier.fillMaxWidth()
+                            .padding(horizontal = Spacing.lg, vertical = Spacing.large),
+                        horizontalArrangement = Arrangement.spacedBy(Spacing.md),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        if (mode == FoodLogTotalsMode.Rings) {
+                            TotalRing(Modifier.weight(1f), "Cal", totalCal, goal?.calorieGoal ?: 0.0, CalorieColor)
+                            TotalRing(Modifier.weight(1f), "P", totalP, goal?.proteinGoalG ?: 0.0, ProteinColor)
+                            TotalRing(Modifier.weight(1f), "C", totalC, goal?.carbGoalG ?: 0.0, CarbColor)
+                            TotalRing(Modifier.weight(1f), "F", totalF, goal?.fatGoalG ?: 0.0, FatColor)
+                        } else {
+                            val totalMode = mode == FoodLogTotalsMode.Logged
+                            TotalStat(Modifier.weight(1f), "Cal", totalCal, goal?.calorieGoal ?: 0.0, CalorieColor, totalMode)
+                            TotalStat(Modifier.weight(1f), "P", totalP, goal?.proteinGoalG ?: 0.0, ProteinColor, totalMode)
+                            TotalStat(Modifier.weight(1f), "C", totalC, goal?.carbGoalG ?: 0.0, CarbColor, totalMode)
+                            TotalStat(Modifier.weight(1f), "F", totalF, goal?.fatGoalG ?: 0.0, FatColor, totalMode)
+                        }
+                    }
+                }
+                Row(
+                    modifier = Modifier.padding(bottom = Spacing.sm),
+                    horizontalArrangement = Arrangement.spacedBy(Spacing.small)
+                ) {
+                    repeat(FoodLogTotalsMode.entries.size) { page ->
+                        val color = if (page == totalsPager.currentPage) MaterialTheme.colorScheme.primary
+                            else MaterialTheme.colorScheme.outline
+                        Box(Modifier.size(6.dp).background(color, CircleShape))
+                    }
                 }
             }
         }
@@ -240,8 +253,11 @@ fun TodayScreen(
                     modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                     horizontalArrangement = Arrangement.spacedBy(Spacing.small)
                 ) {
-                    listOf("Remaining", "Logged", "Rings").forEachIndexed { mode, label ->
-                        TrackerChip(statMode == mode, onClick = { statMode = mode }) { Text(label) }
+                    FoodLogTotalsMode.entries.forEach { mode ->
+                        TrackerChip(
+                            selected = totalsPager.currentPage == mode.ordinal,
+                            onClick = { totalsScope.launch { totalsPager.animateScrollToPage(mode.ordinal) } }
+                        ) { Text(mode.label) }
                     }
                     TrackerChip(showNutrients, onClick = { showNutrients = !showNutrients }) { Text("Nutrients") }
                 }
