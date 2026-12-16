@@ -23,7 +23,6 @@ import androidx.compose.material3.OutlinedButton
 import com.dirac.mactrack.ui.common.ScreenHeading
 import com.dirac.mactrack.ui.common.TrackerPanel
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -45,14 +44,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.dirac.mactrack.R
-import com.dirac.mactrack.data.entity.Goal
 import com.dirac.mactrack.data.entity.WeightEntry
 import com.dirac.mactrack.ui.common.ProfileAvatar
 import com.dirac.mactrack.ui.theme.ThemeViewModel
-import com.dirac.mactrack.ui.theme.ProteinColor
-import com.dirac.mactrack.ui.theme.CarbColor
-import com.dirac.mactrack.ui.theme.FatColor
-import com.dirac.mactrack.ui.theme.CalorieColor
 import com.dirac.mactrack.ui.theme.SodiumColor
 import com.dirac.mactrack.ui.theme.PotassiumColor
 import com.dirac.mactrack.ui.theme.FiberColor
@@ -79,7 +73,7 @@ fun DashboardScreen(
     val goal by viewModel.goal.collectAsState()
     val avatar by themeViewModel.avatar.collectAsState()
     val avatarPhoto by themeViewModel.avatarPhotoPath.collectAsState()
-    val weeklyAvg by viewModel.weeklyAvg.collectAsState()
+    val weeklyIntake by viewModel.weeklyIntake.collectAsState()
     val todayEntries by viewModel.todayEntries.collectAsState()
     val weeklyNutrientAvg by viewModel.weeklyNutrientAvg.collectAsState()
     val loggedDates by viewModel.loggedDates.collectAsState()
@@ -122,7 +116,7 @@ fun DashboardScreen(
                 }
             }
         }
-        item { MacroCard(avg = weeklyAvg, goal = goal, onClick = onOpenTrends) }
+        item(key = "weekly-intake") { WeeklyIntakeCard(days = weeklyIntake, onOpenTrends = onOpenTrends) }
         item { NutrientCard(avg = weeklyNutrientAvg, onOpenNutrient = onOpenNutrient) }
         item { FoodStreakCard(loggedDates = loggedDates.toSet(), onClick = onOpenStreak) }
         if (showWeightGraph) {
@@ -130,42 +124,6 @@ fun DashboardScreen(
         }
     }
 }
-
-@Composable
-private fun MacroCard(avg: WeeklyAvg, goal: Goal?, onClick: () -> Unit) {
-    Card(
-        onClick = onClick,
-        modifier = Modifier.fillMaxWidth(),
-        shape = MaterialTheme.shapes.large,
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh)
-    ) {
-        Column(
-            modifier = Modifier.fillMaxWidth().padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text("7-day intake average", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
-                Text("See more ›", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
-            }
-            MacroBar("Calories", avg.cal, goal?.calorieGoal ?: 0.0, CalorieColor, unit = "cal")
-            MacroBar("Protein", avg.p, goal?.proteinGoalG ?: 0.0, ProteinColor)
-            MacroBar("Carbs", avg.c, goal?.carbGoalG ?: 0.0, CarbColor)
-            MacroBar("Fat", avg.f, goal?.fatGoalG ?: 0.0, FatColor)
-            if (avg.days == 0) {
-                Text(
-                    "Log food to see your weekly average.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-        }
-    }
-}
-
 
 // The dashboard nutrients section: same tile look as the food log's nutrient box, but bigger — a 2x2
 // grid of tappable tiles (7-day average vs each soft daily reference), inside a card with a See more
@@ -210,22 +168,6 @@ private fun NutrientCard(avg: NutrientAvg, onOpenNutrient: (String) -> Unit) {
                 )
             }
         }
-    }
-}
-
-@Composable
-private fun MacroBar(label: String, current: Double, goal: Double, color: Color, unit: String = "g") {
-    val fraction = if (goal > 0.0) (current / goal).coerceIn(0.0, 1.0).toFloat() else 0f
-    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text(label, style = MaterialTheme.typography.labelLarge)
-            Text(
-                if (goal > 0.0) "${current.roundToInt()} / ${goal.roundToInt()} $unit" else "${current.roundToInt()} $unit",
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        }
-        LinearProgressIndicator(progress = { fraction }, color = color, modifier = Modifier.fillMaxWidth())
     }
 }
 
