@@ -26,6 +26,9 @@ class ThemeViewModel(private val repository: ThemeRepository) : ViewModel() {
     val nutrientOrder: StateFlow<List<String>> = repository.nutrientOrder
     fun setNutrientOrder(order: List<String>) = repository.setNutrientOrder(order)
 
+    val showEmptyLogHours: StateFlow<Boolean> = repository.showEmptyLogHours
+    fun setShowEmptyLogHours(show: Boolean) = repository.setShowEmptyLogHours(show)
+
     val foodLogTotalsMode: StateFlow<FoodLogTotalsMode> = repository.foodLogTotalsMode
     fun setFoodLogTotalsMode(mode: FoodLogTotalsMode) = repository.setFoodLogTotalsMode(mode)
 

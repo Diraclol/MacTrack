@@ -219,13 +219,17 @@ class UnifiedSearchViewModel(
         }
     }
 
-    // One-off macro entry logged straight to today (not saved as a reusable food).
-    fun quickAdd(name: String, calories: Double, protein: Double, carb: Double, fat: Double, onDone: () -> Unit) {
+    // One-off macro entry logged to the selected day (not saved as a reusable food).
+    fun quickAdd(
+        name: String, calories: Double, protein: Double, carb: Double, fat: Double,
+        targetHour: Int?, onDone: () -> Unit
+    ) {
         viewModelScope.launch {
             val now = LocalTime.now()
             mealEntryRepository.logEntry(
                 MealEntry(
-                    date = logDateStore.current().toString(), timeMinutes = now.hour * 60 + now.minute,
+                    date = logDateStore.current().toString(),
+                    timeMinutes = targetHour?.times(60) ?: (now.hour * 60 + now.minute),
                     foodName = name.ifBlank { "Quick add" }, amount = 1.0, quantity = 1.0, unit = "serving",
                     calories = calories, proteinG = protein, carbG = carb, fatG = fat,
                     sourceType = "quick", unitLabel = "serving", updatedAt = System.currentTimeMillis()
@@ -235,13 +239,13 @@ class UnifiedSearchViewModel(
         }
     }
 
-    fun logCart(onDone: () -> Unit, onFailure: () -> Unit) {
+    fun logCart(targetHour: Int?, onDone: () -> Unit, onFailure: () -> Unit) {
         val items = cartRepository.items.value
         if (items.isEmpty() || _loggingCart.value || _pendingAdds.value > 0) return
         _loggingCart.value = true
         viewModelScope.launch {
             val now = LocalTime.now()
-            val tm = now.hour * 60 + now.minute
+            val tm = targetHour?.times(60) ?: (now.hour * 60 + now.minute)
             val date = logDateStore.current().toString()
             val entries = items.map { ci ->
                 MealEntry(
