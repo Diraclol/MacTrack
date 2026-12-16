@@ -36,6 +36,7 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.LocalFireDepartment
 import androidx.compose.material.icons.filled.QrCodeScanner
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.foundation.horizontalScroll
@@ -81,6 +82,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
@@ -111,6 +113,7 @@ import java.time.format.TextStyle
 import java.util.Locale
 import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.Flow
 import com.dirac.mactrack.ui.common.NutrientTargets
 import com.dirac.mactrack.ui.common.oneDecimal
 
@@ -184,6 +187,7 @@ fun TodayScreen(
     Column(modifier = modifier.fillMaxSize().padding(Spacing.lg)) {
         DayNavigator(
             selected = selectedDate,
+            weekProgress = viewModel::weekCalorieProgress,
             onPrev = { viewModel.shiftDay(-1) },
             onNext = { viewModel.shiftDay(1) },
             onSelect = { viewModel.selectDate(it) },
@@ -574,6 +578,7 @@ private fun relativeLabel(d: LocalDate, today: LocalDate): String = when (d) {
 @Composable
 private fun DayNavigator(
     selected: LocalDate,
+    weekProgress: (LocalDate) -> Flow<Map<LocalDate, DayCalorieProgress>>,
     onPrev: () -> Unit,
     onNext: () -> Unit,
     onSelect: (LocalDate) -> Unit,
@@ -597,14 +602,19 @@ private fun DayNavigator(
                 Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = "Next day")
             }
         }
-        DayStrip(selected, today, onSelect)
+        DayStrip(selected, today, weekProgress, onSelect)
     }
 }
 
 // Week-block strip: pages a whole week at a time (Mon-Sun) instead of a free scroll. The page holding
 // the selected day is shown; swiping moves in one-week jumps.
 @Composable
-private fun DayStrip(selected: LocalDate, today: LocalDate, onSelect: (LocalDate) -> Unit) {
+private fun DayStrip(
+    selected: LocalDate,
+    today: LocalDate,
+    weekProgress: (LocalDate) -> Flow<Map<LocalDate, DayCalorieProgress>>,
+    onSelect: (LocalDate) -> Unit
+) {
     // Weeks start on Sunday.
     val sunday = java.time.temporal.TemporalAdjusters.previousOrSame(java.time.DayOfWeek.SUNDAY)
     val anchorSunday = remember(today) { today.with(sunday) }
@@ -621,17 +631,26 @@ private fun DayStrip(selected: LocalDate, today: LocalDate, onSelect: (LocalDate
     }
     HorizontalPager(state = pagerState, modifier = Modifier.fillMaxWidth()) { page ->
         val weekSunday = anchorSunday.plusWeeks((page - todayPage).toLong())
+        val progress by remember(weekSunday, weekProgress) { weekProgress(weekSunday) }
+            .collectAsState(initial = emptyMap())
         Row(horizontalArrangement = Arrangement.spacedBy(Spacing.small), modifier = Modifier.fillMaxWidth()) {
             (0L..6L).forEach { i ->
                 val d = weekSunday.plusDays(i)
-                DayCell(d, d == selected, d == today, Modifier.weight(1f)) { onSelect(d) }
+                DayCell(d, d == selected, d == today, progress[d], Modifier.weight(1f)) { onSelect(d) }
             }
         }
     }
 }
 
 @Composable
-private fun DayCell(d: LocalDate, isSel: Boolean, isToday: Boolean, modifier: Modifier, onClick: () -> Unit) {
+private fun DayCell(
+    d: LocalDate,
+    isSel: Boolean,
+    isToday: Boolean,
+    progress: DayCalorieProgress?,
+    modifier: Modifier,
+    onClick: () -> Unit
+) {
     val dateLabel = d.format(DateTimeFormatter.ofPattern("EEEE, MMMM d", Locale.getDefault()))
     val shape = MaterialTheme.shapes.medium
     val skin = when {
@@ -647,6 +666,10 @@ private fun DayCell(d: LocalDate, isSel: Boolean, isToday: Boolean, modifier: Mo
             .semantics {
                 selected = isSel
                 contentDescription = dateLabel
+                if (progress != null) {
+                    val calories = "${progress.calories.roundToInt()} of ${progress.goal.roundToInt()} calories"
+                    stateDescription = if (progress.nearGoal) "$calories, within 5% of goal" else calories
+                }
             }
             .clickable { onClick() }
             .padding(vertical = Spacing.sm),
@@ -657,12 +680,30 @@ private fun DayCell(d: LocalDate, isSel: Boolean, isToday: Boolean, modifier: Mo
             style = MaterialTheme.typography.labelSmall,
             color = if (isSel) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant
         )
-        Text(
-            "${d.dayOfMonth}",
-            style = MaterialTheme.typography.titleSmall,
-            fontWeight = FontWeight.Bold,
-            color = if (isSel) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface
-        )
+        Box(Modifier.size(30.dp), contentAlignment = Alignment.Center) {
+            val foreground = if (isSel) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface
+            NutrientRing(
+                fraction = progress?.fraction ?: 0f,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                trackColor = MaterialTheme.colorScheme.outlineVariant,
+                strokePx = with(LocalDensity.current) { 2.dp.toPx() },
+                modifier = Modifier.size(28.dp)
+            )
+            Text(
+                "${d.dayOfMonth}",
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.Bold,
+                color = foreground
+            )
+            if (progress?.nearGoal == true) {
+                Icon(
+                    Icons.Filled.Star,
+                    contentDescription = null,
+                    tint = foreground,
+                    modifier = Modifier.align(Alignment.TopEnd).size(10.dp)
+                )
+            }
+        }
     }
 }
 
