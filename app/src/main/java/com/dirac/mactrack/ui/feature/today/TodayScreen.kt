@@ -36,6 +36,7 @@ import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.AddPhotoAlternate
 import androidx.compose.material.icons.filled.Checklist
 import androidx.compose.material.icons.filled.LocalFireDepartment
 import androidx.compose.material.icons.filled.QrCodeScanner
@@ -157,6 +158,7 @@ fun TodayScreen(
     onOpenEntry: (String) -> Unit,
     onOpenNutrient: (String) -> Unit = {},
     onScanBarcode: () -> Unit = {},
+    onOpenAiPhoto: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val viewModel: MealLogViewModel = viewModel(factory = MealLogViewModel.Factory)
@@ -406,6 +408,7 @@ fun TodayScreen(
             FoodLogSearchDock(
                 onOpenSearch = onOpenSearch,
                 onScanBarcode = onScanBarcode,
+                onOpenAiPhoto = onOpenAiPhoto,
                 canSelect = entries.isNotEmpty() && !batchInProgress,
                 onSelect = { selectedIds = emptySet() }
             )
@@ -524,6 +527,7 @@ fun TodayScreen(
 private fun FoodLogSearchDock(
     onOpenSearch: () -> Unit,
     onScanBarcode: () -> Unit,
+    onOpenAiPhoto: (() -> Unit)?,
     canSelect: Boolean,
     onSelect: () -> Unit
 ) {
@@ -549,6 +553,11 @@ private fun FoodLogSearchDock(
             )
             IconButton(onClick = onSelect, enabled = canSelect) {
                 Icon(Icons.Filled.Checklist, contentDescription = "Select entries")
+            }
+            if (onOpenAiPhoto != null) {
+                IconButton(onClick = onOpenAiPhoto) {
+                    Icon(Icons.Filled.AddPhotoAlternate, contentDescription = "Choose food photo for AI")
+                }
             }
             IconButton(onClick = onScanBarcode) {
                 Icon(Icons.Filled.QrCodeScanner, contentDescription = "Scan a barcode", tint = MaterialTheme.colorScheme.onSurfaceVariant)

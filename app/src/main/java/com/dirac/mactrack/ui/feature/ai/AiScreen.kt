@@ -73,7 +73,12 @@ import kotlinx.coroutines.launch
 // The AI tab: an OpenWebUI-style chat. User bubbles right, assistant bubbles left, streaming replies.
 // A gear opens AI settings (base URL, key, model). Conversation is in-memory for now.
 @Composable
-fun AiScreen(onOpenSettings: () -> Unit, modifier: Modifier = Modifier) {
+fun AiScreen(
+    onOpenSettings: () -> Unit,
+    modifier: Modifier = Modifier,
+    launchPhotoOnEntry: Boolean = false,
+    targetHour: Int? = null
+) {
     val vm: AiViewModel = viewModel(factory = AiViewModel.Factory)
     val messages by vm.messages.collectAsState()
     val isStreaming by vm.isStreaming.collectAsState()
@@ -97,6 +102,15 @@ fun AiScreen(onOpenSettings: () -> Unit, modifier: Modifier = Modifier) {
             scope.launch {
                 ImageEncoder.toDataUrl(context.contentResolver, it)?.let { dataUrl -> vm.attachImage(dataUrl) }
             }
+        }
+    }
+    fun pickPhoto() = imagePicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+
+    var pendingPhotoLaunch by rememberSaveable(launchPhotoOnEntry) { mutableStateOf(launchPhotoOnEntry) }
+    LaunchedEffect(pendingPhotoLaunch) {
+        if (pendingPhotoLaunch) {
+            pendingPhotoLaunch = false
+            pickPhoto()
         }
     }
 
@@ -187,9 +201,7 @@ fun AiScreen(onOpenSettings: () -> Unit, modifier: Modifier = Modifier) {
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                IconButton(onClick = {
-                    imagePicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
-                }) {
+                IconButton(onClick = { pickPhoto() }) {
                     Icon(Icons.Filled.AddPhotoAlternate, contentDescription = "Attach photo")
                 }
                 OutlinedTextField(
@@ -227,8 +239,8 @@ fun AiScreen(onOpenSettings: () -> Unit, modifier: Modifier = Modifier) {
             estimate = currentReview,
             onDismiss = { review = null },
             onConfirm = { name, cal, p, c, f ->
-                vm.logEstimate(name, cal, p, c, f) {
-                    Toast.makeText(context, "Logged to today", Toast.LENGTH_SHORT).show()
+                vm.logEstimate(name, cal, p, c, f, targetHour) {
+                    Toast.makeText(context, "Added to Food Log", Toast.LENGTH_SHORT).show()
                 }
                 review = null
             }

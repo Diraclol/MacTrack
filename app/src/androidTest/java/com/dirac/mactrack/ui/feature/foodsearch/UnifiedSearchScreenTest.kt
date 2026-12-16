@@ -45,6 +45,7 @@ import org.junit.runner.RunWith
 import java.time.LocalDate
 import java.time.ZoneId
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
 
 @RunWith(AndroidJUnit4::class)
 class UnifiedSearchScreenTest {
@@ -57,6 +58,7 @@ class UnifiedSearchScreenTest {
         val dateStore = LogDateStore().apply { set(date) }
         val cart = CartRepository()
         val logged = AtomicBoolean(false)
+        val photoRequests = AtomicInteger()
         val existing = MealEntry(
             date = date.toString(), timeMinutes = 8 * 60, foodName = "Greek yogurt", amount = 1.0,
             calories = 250.0, proteinG = 25.0, carbG = 20.0, fatG = 7.0, sourceType = "quick"
@@ -72,7 +74,8 @@ class UnifiedSearchScreenTest {
                 database.mealEntryDao().insert(existing)
             }
             ActivityScenario.launch(ComponentActivity::class.java).use { scenario ->
-                launchSearch(scenario, database, cart, dateStore, onLogged = { logged.set(true) })
+                launchSearch(scenario, database, cart, dateStore, onLogged = { logged.set(true) },
+                    onOpenAiPhoto = { photoRequests.incrementAndGet() })
                 compose.waitUntil(timeoutMillis = 10_000) {
                     compose.onAllNodesWithText("1850 kcal left").fetchSemanticsNodes().isNotEmpty()
                 }
@@ -80,6 +83,9 @@ class UnifiedSearchScreenTest {
                 val item = existing.toCartItem()
                 compose.runOnIdle { cart.add(item) }
                 compose.onNodeWithText("1 staged").assertIsDisplayed()
+                compose.onNodeWithContentDescription("Choose food photo for AI").assertIsDisplayed().performClick()
+                assertEquals(1, photoRequests.get())
+                assertEquals(item.id, cart.items.value.single().id)
                 compose.onNodeWithText("1850 kcal left").assertIsDisplayed()
                 val second = existing.copy(foodName = "Pasta", calories = 1700.0, proteinG = 5.0,
                     carbG = 220.0, fatG = 2.0).toCartItem()
@@ -142,6 +148,7 @@ class UnifiedSearchScreenTest {
             }
             ActivityScenario.launch(ComponentActivity::class.java).use { scenario ->
                 launchSearch(scenario, database, cart, dateStore)
+                compose.onNodeWithContentDescription("Choose food photo for AI").assertDoesNotExist()
                 compose.waitUntil(timeoutMillis = 10_000) {
                     compose.onAllNodesWithText("Go-to foods").fetchSemanticsNodes().isNotEmpty()
                 }
@@ -161,7 +168,8 @@ class UnifiedSearchScreenTest {
         database: AppDatabase,
         cart: CartRepository,
         dateStore: LogDateStore,
-        onLogged: () -> Unit = {}
+        onLogged: () -> Unit = {},
+        onOpenAiPhoto: (() -> Unit)? = null
     ) {
         scenario.onActivity { activity ->
             activity.setContent {
@@ -176,7 +184,8 @@ class UnifiedSearchScreenTest {
                 }
                 MacTrackTheme {
                     UnifiedSearchScreen(
-                        onOpenFood = { _, _ -> }, onLoggedCart = onLogged, onBack = {}, targetHour = 12
+                        onOpenFood = { _, _ -> }, onLoggedCart = onLogged, onBack = {}, targetHour = 12,
+                        onOpenAiPhoto = onOpenAiPhoto
                     )
                 }
             }
