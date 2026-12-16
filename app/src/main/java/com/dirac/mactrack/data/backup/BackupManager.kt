@@ -26,7 +26,7 @@ class BackupManager(private val db: AppDatabase) {
     suspend fun exportJson(): String {
         val root = JSONObject()
         root.put("app", "MacTrack")
-        root.put("schemaVersion", 8)
+        root.put("schemaVersion", 9)
         root.put("exportedAt", System.currentTimeMillis())
         root.put("foods", JSONArray().apply { db.foodItemDao().getAllOnce().forEach { put(it.toJson()) } })
         root.put("goals", JSONArray().apply { db.goalDao().getAllOnce().forEach { put(it.toJson()) } })
@@ -127,6 +127,7 @@ private fun weightFromJson(o: JSONObject) = WeightEntry(
 private fun UserProfile.toJson() = JSONObject().apply {
     put("id", id); put("sex", sex); put("age", age); put("weightKg", weightKg); put("heightCm", heightCm)
     put("activityLevel", activityLevel); put("goalType", goalType); put("proteinLevel", proteinLevel)
+    name?.let { put("name", it) }
     put("fatLevel", fatLevel); put("updatedAt", updatedAt); bodyFatPct?.let { put("bodyFatPct", it) }
 }
 
@@ -134,7 +135,8 @@ private fun profileFromJson(o: JSONObject) = UserProfile(
     id = o.optInt("id", 0), sex = o.getString("sex"), age = o.getInt("age"), weightKg = o.getDouble("weightKg"),
     heightCm = o.getDouble("heightCm"), activityLevel = o.getString("activityLevel"), goalType = o.getString("goalType"),
     proteinLevel = o.getString("proteinLevel"), fatLevel = o.getString("fatLevel"),
-    updatedAt = o.optLong("updatedAt", System.currentTimeMillis()), bodyFatPct = o.dblOrNull("bodyFatPct")
+    updatedAt = o.optLong("updatedAt", System.currentTimeMillis()), bodyFatPct = o.dblOrNull("bodyFatPct"),
+    name = o.strOrNull("name")
 )
 
 private fun MealTemplate.toJson() = JSONObject().apply {

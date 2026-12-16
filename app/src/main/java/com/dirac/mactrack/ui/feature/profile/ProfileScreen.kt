@@ -93,6 +93,7 @@ fun ProfileScreen(onBack: () -> Unit = {}, onReassessGoals: () -> Unit = {}, mod
     val avatarPhoto by themeViewModel.avatarPhotoPath.collectAsState()
     var showAvatarPicker by remember { mutableStateOf(false) }
     var showAvatarChooser by remember { mutableStateOf(false) }
+    var showNameDialog by remember { mutableStateOf(false) }
     var showBodyFatDialog by remember { mutableStateOf(false) }
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -123,7 +124,7 @@ fun ProfileScreen(onBack: () -> Unit = {}, onReassessGoals: () -> Unit = {}, mod
                 )
                 Spacer(Modifier.width(16.dp))
                 Column {
-                    Text("You", style = MaterialTheme.typography.titleLarge)
+                    Text(profile?.name ?: "You", style = MaterialTheme.typography.titleLarge)
                     Text(
                         "Tap the avatar to change it",
                         style = MaterialTheme.typography.labelSmall,
@@ -151,6 +152,9 @@ fun ProfileScreen(onBack: () -> Unit = {}, onReassessGoals: () -> Unit = {}, mod
             item {
                 TrackerPanel(modifier = Modifier.fillMaxWidth()) {
                     Column(Modifier.padding(vertical = 4.dp)) {
+                        Row(Modifier.fillMaxWidth().clickable { showNameDialog = true }) {
+                            InfoRow("Name", p.name ?: "Tap to add (optional)")
+                        }
                         InfoRow("Sex", pretty(p.sex))
                         InfoRow("Age", "${p.age}")
                         InfoRow("Weight", "${p.weightKg} kg")
@@ -235,6 +239,26 @@ fun ProfileScreen(onBack: () -> Unit = {}, onReassessGoals: () -> Unit = {}, mod
             choices = AVATAR_EMOJIS,
             onPick = { themeViewModel.setAvatar(it); showAvatarPicker = false },
             onDismiss = { showAvatarPicker = false }
+        )
+    }
+
+    if (showNameDialog) {
+        var name by remember { mutableStateOf(profile?.name.orEmpty()) }
+        AlertDialog(
+            onDismissRequest = { showNameDialog = false },
+            title = { Text("Profile name") },
+            text = {
+                OutlinedTextField(
+                    value = name, onValueChange = { name = it },
+                    label = { Text("Name (optional)") },
+                    supportingText = { Text("Leave blank to clear.") },
+                    singleLine = true
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = { profileViewModel.setName(name); showNameDialog = false }) { Text("Save") }
+            },
+            dismissButton = { TextButton(onClick = { showNameDialog = false }) { Text("Cancel") } }
         )
     }
 

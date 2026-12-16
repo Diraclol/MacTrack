@@ -17,5 +17,6 @@ data class UserProfile(
     val updatedAt: Long = System.currentTimeMillis(),
     // Optional body-fat percentage. Nullable, so the migration adds it without a DEFAULT and no
     // @ColumnInfo is needed. Preserved across saveProfile() (onboarding/reassess don't set it).
-    val bodyFatPct: Double? = null
+    val bodyFatPct: Double? = null,
+    val name: String? = null
 )

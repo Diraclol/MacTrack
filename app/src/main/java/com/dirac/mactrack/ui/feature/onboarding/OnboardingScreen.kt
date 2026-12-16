@@ -100,6 +100,7 @@ fun OnboardingScreen(modifier: Modifier = Modifier) {
     val profileViewModel: ProfileViewModel = viewModel(factory = ProfileViewModel.Factory)
 
     var step by remember { mutableIntStateOf(0) }
+    var name by remember { mutableStateOf("") }
     var sex by remember { mutableStateOf(Sex.MALE) }
     var age by remember { mutableStateOf("") }
     var height by remember { mutableStateOf("") }
@@ -131,7 +132,8 @@ fun OnboardingScreen(modifier: Modifier = Modifier) {
         val t = targets ?: return
         profileViewModel.saveProfile(
             sex = sex.name, age = ageVal ?: 0, weightKg = weightVal ?: 0.0, heightCm = heightVal ?: 0.0,
-            activityLevel = activity.name, goalType = goal.name, proteinLevel = protein.name, fatLevel = fat.name
+            activityLevel = activity.name, goalType = goal.name, proteinLevel = protein.name, fatLevel = fat.name,
+            name = name
         )
         goalViewModel.saveGoal(t.calories, t.proteinG, t.carbG, t.fatG)
     }
@@ -148,6 +150,13 @@ fun OnboardingScreen(modifier: Modifier = Modifier) {
         ) {
             when (step) {
                 0 -> {
+                    OutlinedTextField(
+                        value = name,
+                        onValueChange = { name = it },
+                        label = { Text("Name (optional)") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
                     StepTitle("What is your sex?")
                     OptionCard("Female", null, sex == Sex.FEMALE) { sex = Sex.FEMALE }
                     OptionCard("Male", null, sex == Sex.MALE) { sex = Sex.MALE }

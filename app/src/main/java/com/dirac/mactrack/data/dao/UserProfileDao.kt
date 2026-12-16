@@ -18,6 +18,9 @@ interface UserProfileDao {
     @Query("SELECT * FROM user_profile WHERE id = 0")
     suspend fun getProfileOnce(): UserProfile?
 
+    @Query("UPDATE user_profile SET name = :name WHERE id = 0")
+    suspend fun setName(name: String?)
+
     @Query("UPDATE user_profile SET bodyFatPct = :pct WHERE id = 0")
     suspend fun setBodyFat(pct: Double?)
 }

@@ -19,6 +19,10 @@ class ProfileViewModel(private val repository: UserProfileRepository) : ViewMode
     val profile: StateFlow<UserProfile?> = repository.getProfile()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
 
+    fun setName(name: String) {
+        viewModelScope.launch { repository.setName(name) }
+    }
+
     fun setBodyFat(pct: Double?) {
         viewModelScope.launch { repository.setBodyFat(pct) }
     }
@@ -31,7 +35,8 @@ class ProfileViewModel(private val repository: UserProfileRepository) : ViewMode
         activityLevel: String,
         goalType: String,
         proteinLevel: String,
-        fatLevel: String
+        fatLevel: String,
+        name: String? = null
     ) {
         viewModelScope.launch {
             repository.saveProfile(
@@ -43,7 +48,8 @@ class ProfileViewModel(private val repository: UserProfileRepository) : ViewMode
                     activityLevel = activityLevel,
                     goalType = goalType,
                     proteinLevel = proteinLevel,
-                    fatLevel = fatLevel
+                    fatLevel = fatLevel,
+                    name = name
                 )
             )
         }

@@ -74,3 +74,10 @@ val MIGRATION_7_8 = object : Migration(7, 8) {
         db.execSQL("ALTER TABLE user_profile ADD COLUMN bodyFatPct REAL")
     }
 }
+
+// 8 -> 9: optional local profile name. Existing profiles keep a null name.
+val MIGRATION_8_9 = object : Migration(8, 9) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE user_profile ADD COLUMN name TEXT")
+    }
+}

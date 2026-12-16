@@ -1,6 +1,6 @@
 # MacTrack — project status
 
-Accurate as of 2026-12-15. The short "where things stand" snapshot: what is built, what is in flight,
+Accurate as of 2026-12-16. The short "where things stand" snapshot: what is built, what is in flight,
 and what is next. The full task list is in [BACKLOG.md](BACKLOG.md); the architecture and the reasoning
 behind the design are in [ENGINEERING_SUMMARY.md](ENGINEERING_SUMMARY.md).
 
@@ -18,8 +18,8 @@ The app is built and running on a real Pixel — a complete offline-first tracke
 - Trends and weight tracking (custom Canvas charts), a food-log calendar with a streak.
 - JSON backup + import, light/dark themes, and a profile with a photo or emoji avatar.
 
-The Room database is at **schema v8** (SCHEMA-1..6 shipped: favourites, caffeine, barcode/emoji,
-recipes, a dormant meal-type column, body fat). The TDEE engine uses Katch-McArdle when a body fat %
+The Room database is at **schema v9** (SCHEMA-1..6 shipped: favourites, caffeine, barcode/emoji,
+recipes, a dormant meal-type column, body fat; PROF-1 adds an optional local name). The TDEE engine uses Katch-McArdle when a body fat %
 is set and Mifflin-St Jeor otherwise, and is unit-tested against a reference calculator.
 
 The optional AI assistant is built: an opt-in chat tab (bring-your-own Gemini key, OpenAI-compatible
@@ -52,7 +52,14 @@ uninstalled and has never had a live trial. No launcher or provider routing is a
 
 ## What is next
 
-A matter of sequencing (see the backlog): instrumented UI tests, and — scheduled after the public
+PROF-1 implemented, 2026-12-16: onboarding requests an optional name; Profile displays it and
+lets it be edited or cleared. The additive v8 -> v9 migration preserves existing profiles.
+Names survive goal reassessment and JSON backups; older backups without names remain supported.
+Debug/test APK builds, all 53 JVM tests, and six emulator tests pass (including the migration
+and backup regression). Visual review of the name field/dialog remains on device.
+
+Next: AI-4 needs a real Gemini-key device trial; REL-2 header branding needs an on-device design
+decision. Instrumented Food Log coverage is complete. Scheduled after the public
 release — accounts, roles, a shared food database, and cloud sync on Supabase
 ([SUPABASE_PLAN.md](SUPABASE_PLAN.md)). iOS (Compose Multiplatform) and French localisation are later
 feature branches.

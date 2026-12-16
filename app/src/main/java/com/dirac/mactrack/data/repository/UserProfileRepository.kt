@@ -7,12 +7,16 @@ import kotlinx.coroutines.flow.Flow
 class UserProfileRepository(private val dao: UserProfileDao) {
     fun getProfile(): Flow<UserProfile?> = dao.getProfile()
 
-    // Save the profile, preserving an existing body-fat value when the caller (onboarding /
-    // reassess) didn't set one — so recalculating goals never wipes body fat.
+    // Preserve optional profile details when reassessing goals. setName explicitly clears a name.
     suspend fun saveProfile(profile: UserProfile) {
-        val existingBodyFat = dao.getProfileOnce()?.bodyFatPct
-        dao.upsert(profile.copy(bodyFatPct = profile.bodyFatPct ?: existingBodyFat))
+        val existing = dao.getProfileOnce()
+        dao.upsert(profile.copy(
+            bodyFatPct = profile.bodyFatPct ?: existing?.bodyFatPct,
+            name = profile.name?.trim()?.takeIf { it.isNotEmpty() } ?: existing?.name
+        ))
     }
+
+    suspend fun setName(name: String?) = dao.setName(name?.trim()?.takeIf { it.isNotEmpty() })
 
     suspend fun setBodyFat(pct: Double?) = dao.setBodyFat(pct)
 }

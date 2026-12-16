@@ -15,10 +15,12 @@ Current status is in [MACTRACK_STATE.md](MACTRACK_STATE.md); the architecture in
 ### Schema-migration-gated
 
 Each needs a `Migration(N-1, N)`, a database version bump, and a device build so KSP regenerates
-`app/schemas/.../N.json` (currently v8) — done one migration at a time, never destructive.
+`app/schemas/.../N.json` (currently v9) — done one migration at a time, never destructive.
 
-- [ ] **PROF-1: Profile name.** A nullable `user_profile.name` via `Migration(8,9)` (DB v9); shown on
-      Profile (editable) and asked for in onboarding. Local, no backend needed.
+- [x] **PROF-1: Profile name.** Optional local name requested during onboarding and editable/clearable
+      on Profile. Additive `Migration(8,9)` and exported v9 schema; names survive goal reassessment
+      and JSON backup/restore. Verified with 53 JVM tests and six Android emulator tests
+      (five Food Log regressions plus the v8 migration/profile/backup regression), 2026-12-16.
 
 ### Follow-ups (no schema)
 
