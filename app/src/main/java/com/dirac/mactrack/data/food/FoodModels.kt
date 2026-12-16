@@ -47,8 +47,35 @@ data class FoodDetail(
 )
 
 private fun isJunkMeasure(desc: String): Boolean {
-    val d = desc.lowercase()
-    return d.contains("refuse") || d.contains("as purchased") || d.isBlank()
+    val d = desc.trim().lowercase()
+    return d.isBlank() ||
+        d.contains("refuse") ||
+        d.contains("as purchased") ||
+        d.contains("cubic inch") ||
+        d == "100 g" ||
+        d == "100g" ||
+        d == "100 ml" ||
+        d == "100ml"
+}
+
+private val rawWeightOrTinyRegex = Regex("""^(1\s+(g|gram|grams|ml|oz|ounce|ounces|lb|pound|pounds|fl oz|fluid ounce|fluid ounces))\b""", RegexOption.IGNORE_CASE)
+private val spoonMeasureRegex = Regex("""^(1\s+(tsp|teaspoon|teaspoons|tbsp|tablespoon|tablespoons))\b""", RegexOption.IGNORE_CASE)
+
+/**
+ * Picks the most practical household measure for a CNF food, preferring natural whole-item or
+ * cup/slice/piece portions over tiny/raw weight units (`1 g`, `1 ml`, `1 oz`) or bulk weights.
+ * Returns null when no practical household measure exists so callers fall back to 100 g.
+ */
+fun pickPreferredCnfMeasure(measures: List<CnfMeasure>): CnfMeasure? {
+    val good = measures.filter { it.grams > 0.0 && !isJunkMeasure(it.description) }
+    if (good.isEmpty()) return null
+    val nonRaw = good.filterNot { rawWeightOrTinyRegex.containsMatchIn(it.description.trim()) }
+    return nonRaw.firstOrNull {
+        val d = it.description.trim()
+        d.startsWith("1 ") && !spoonMeasureRegex.containsMatchIn(d)
+    } ?: nonRaw.firstOrNull {
+        it.description.trim().startsWith("1 ")
+    } ?: nonRaw.firstOrNull { it.grams >= 5.0 }
 }
 
 fun cnfFoodDetail(food: CnfFood, measures: List<CnfMeasure>): FoodDetail {
@@ -65,10 +92,7 @@ fun cnfFoodDetail(food: CnfFood, measures: List<CnfMeasure>): FoodDetail {
         goodMeasures.forEach { m -> add(PortionUnit(m.description, perGram * m.grams, m.grams)) }
     }
 
-    // Prefer a single natural unit ("1 slice", "1 large egg", "1 cup"); else any real
-    // measure; else fall back to 100 g.
-    val preferred = goodMeasures.firstOrNull { it.description.trim().startsWith("1 ") }
-        ?: goodMeasures.firstOrNull()
+    val preferred = pickPreferredCnfMeasure(goodMeasures)
 
     return if (preferred != null) {
         FoodDetail(food.name, units, defaultUnitLabel = preferred.description, defaultAmount = 1.0)

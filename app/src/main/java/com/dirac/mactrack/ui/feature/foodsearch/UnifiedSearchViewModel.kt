@@ -12,6 +12,7 @@ import com.dirac.mactrack.data.cart.CartItem
 import com.dirac.mactrack.data.cart.CartRepository
 import com.dirac.mactrack.data.cart.toCartItem
 import com.dirac.mactrack.data.cnf.CnfFood
+import com.dirac.mactrack.data.cnf.CnfMeasure
 import com.dirac.mactrack.data.cnf.CnfRepository
 import com.dirac.mactrack.data.entity.FoodItem
 import com.dirac.mactrack.data.entity.MealEntry
@@ -22,6 +23,7 @@ import com.dirac.mactrack.data.food.cnfFoodDetail
 import com.dirac.mactrack.data.food.foodItemDetail
 import com.dirac.mactrack.data.food.Nutrients
 import com.dirac.mactrack.data.food.PortionUnit
+import com.dirac.mactrack.data.food.pickPreferredCnfMeasure
 import com.dirac.mactrack.data.off.OffProduct
 import com.dirac.mactrack.data.off.OpenFoodFactsRepository
 import com.dirac.mactrack.data.repository.FoodRepository
@@ -50,6 +52,11 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.time.LocalDate
 import java.time.LocalTime
+
+data class CnfSearchHit(
+    val food: CnfFood,
+    val preferredMeasure: CnfMeasure?
+)
 
 internal data class SearchDayNutrition(
     val date: LocalDate,
@@ -98,8 +105,8 @@ class UnifiedSearchViewModel(
     val recipes: StateFlow<List<Recipe>> = recipeRepository.getRecipes()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
-    private val _common = MutableStateFlow<List<CnfFood>>(emptyList())
-    val common: StateFlow<List<CnfFood>> = _common.asStateFlow()
+    private val _common = MutableStateFlow<List<CnfSearchHit>>(emptyList())
+    val common: StateFlow<List<CnfSearchHit>> = _common.asStateFlow()
 
     // Open Food Facts NAME-search results (branded / day-to-day items) + whether a network search is in
     // flight. Debounced and offline-safe: stays empty when offline or the query is too short.
@@ -159,8 +166,12 @@ class UnifiedSearchViewModel(
     fun onQueryChange(q: String) {
         _query.value = q
         viewModelScope.launch {
-            val r = withContext(Dispatchers.IO) { cnfRepository.search(q) }
-            if (_query.value == q) _common.value = r
+            val hits = withContext(Dispatchers.IO) {
+                val foods = cnfRepository.search(q)
+                val byCode = cnfRepository.measuresForCodes(foods.map { it.code })
+                foods.map { CnfSearchHit(it, pickPreferredCnfMeasure(byCode[it.code].orEmpty())) }
+            }
+            if (_query.value == q) _common.value = hits
         }
         // Debounced Open Food Facts NAME search (network) for branded items. Cancel the pending call on
         // each keystroke; only fire after a short pause and for queries of a few characters.
