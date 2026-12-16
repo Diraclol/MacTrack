@@ -5,6 +5,7 @@ import androidx.activity.compose.setContent
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -14,6 +15,7 @@ import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextInput
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.room.Room
 import androidx.test.core.app.ActivityScenario
@@ -35,6 +37,7 @@ import com.dirac.mactrack.data.repository.RecipeRepository
 import com.dirac.mactrack.data.session.LogDateStore
 import com.dirac.mactrack.ui.theme.MacTrackTheme
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.flow.first
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -69,23 +72,7 @@ class UnifiedSearchScreenTest {
                 database.mealEntryDao().insert(existing)
             }
             ActivityScenario.launch(ComponentActivity::class.java).use { scenario ->
-                scenario.onActivity { activity ->
-                    activity.setContent {
-                        viewModel<UnifiedSearchViewModel> {
-                            UnifiedSearchViewModel(
-                                FoodRepository(database.foodItemDao()), CnfRepository(activity.applicationContext),
-                                cart, MealEntryRepository(database.mealEntryDao()),
-                                MealTemplateRepository(database.mealTemplateDao()), RecipeRepository(database.recipeDao()),
-                                IngredientBuilderRepository(), dateStore, OpenFoodFactsRepository(),
-                                GoalRepository(database.goalDao())
-                            )
-                        }
-                        MacTrackTheme {
-                            UnifiedSearchScreen(onOpenFood = { _, _ -> }, onLoggedCart = { logged.set(true) },
-                                onBack = {}, targetHour = 12)
-                        }
-                    }
-                }
+                launchSearch(scenario, database, cart, dateStore, onLogged = { logged.set(true) })
                 compose.waitUntil(timeoutMillis = 10_000) {
                     compose.onAllNodesWithText("1850 kcal left").fetchSemanticsNodes().isNotEmpty()
                 }
@@ -124,6 +111,75 @@ class UnifiedSearchScreenTest {
             }
         } finally {
             database.close()
+        }
+    }
+    @Test
+    fun goToFoodsRankForTheSelectedHourAndStageTheLatestPortion() {
+        val date = LocalDate.of(2026, 5, 1)
+        val dateStore = LogDateStore().apply { set(date) }
+        val cart = CartRepository()
+        val oats = MealEntry(
+            id = "oats-latest", date = date.minusDays(2).toString(), timeMinutes = 12 * 60 + 10,
+            foodName = "Oats", amount = 1.5, calories = 250.0, proteinG = 8.0, carbG = 42.0,
+            fatG = 5.0, sourceType = "cnf", sourceId = "oats", unitLabel = "bowl"
+        )
+        val yogurt = oats.copy(id = "yogurt", date = date.minusDays(1).toString(), foodName = "Yogurt",
+            amount = 1.0, sourceType = "custom", sourceId = "yogurt", unitLabel = "cup")
+        val tofu = yogurt.copy(id = "tofu", date = date.minusDays(3).toString(), foodName = "Tofu", sourceId = "tofu")
+        val wrongHour = yogurt.copy(id = "snack", date = date.toString(), timeMinutes = 15 * 60,
+            foodName = "Afternoon snack", sourceId = "snack")
+        val database = Room.inMemoryDatabaseBuilder(ApplicationProvider.getApplicationContext(), AppDatabase::class.java).build()
+        try {
+            runBlocking {
+                database.mealEntryDao().insertAll(listOf(
+                    oats.copy(id = "oats-previous", date = date.minusDays(5).toString(), amount = 1.0),
+                    oats, yogurt, tofu, wrongHour,
+                    yogurt.copy(id = "old", date = date.minusDays(45).toString(), sourceId = "old"),
+                    yogurt.copy(id = "future", date = date.plusDays(1).toString(), sourceId = "future")
+                ))
+                val ranked = MealEntryRepository(database.mealEntryDao()).getGoToFoods(date, 12).first()
+                assertEquals(listOf(oats.id, yogurt.id, tofu.id), ranked.map { it.id })
+            }
+            ActivityScenario.launch(ComponentActivity::class.java).use { scenario ->
+                launchSearch(scenario, database, cart, dateStore)
+                compose.waitUntil(timeoutMillis = 10_000) {
+                    compose.onAllNodesWithText("Go-to foods").fetchSemanticsNodes().isNotEmpty()
+                }
+                compose.onNodeWithText("Go-to foods").assertIsDisplayed()
+                compose.onNodeWithContentDescription("Add Oats to cart").performClick()
+                assertEquals(1.5, cart.items.value.single().amount, 0.0)
+                compose.onNode(hasSetTextAction()).performTextInput("zz")
+                compose.onNodeWithText("Go-to foods").assertDoesNotExist()
+            }
+        } finally {
+            database.close()
+        }
+    }
+
+    private fun launchSearch(
+        scenario: ActivityScenario<ComponentActivity>,
+        database: AppDatabase,
+        cart: CartRepository,
+        dateStore: LogDateStore,
+        onLogged: () -> Unit = {}
+    ) {
+        scenario.onActivity { activity ->
+            activity.setContent {
+                viewModel<UnifiedSearchViewModel> {
+                    UnifiedSearchViewModel(
+                        FoodRepository(database.foodItemDao()), CnfRepository(activity.applicationContext),
+                        cart, MealEntryRepository(database.mealEntryDao()),
+                        MealTemplateRepository(database.mealTemplateDao()), RecipeRepository(database.recipeDao()),
+                        IngredientBuilderRepository(), dateStore, OpenFoodFactsRepository(),
+                        GoalRepository(database.goalDao())
+                    )
+                }
+                MacTrackTheme {
+                    UnifiedSearchScreen(
+                        onOpenFood = { _, _ -> }, onLoggedCart = onLogged, onBack = {}, targetHour = 12
+                    )
+                }
+            }
         }
     }
 }

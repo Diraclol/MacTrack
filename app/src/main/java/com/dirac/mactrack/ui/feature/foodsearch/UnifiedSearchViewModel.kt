@@ -151,6 +151,11 @@ class UnifiedSearchViewModel(
     val recent: StateFlow<List<MealEntry>> = mealEntryRepository.getRecentDistinct(20)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
+    @OptIn(ExperimentalCoroutinesApi::class)
+    internal fun goToFoods(hour: Int) = selectedDate.flatMapLatest { date ->
+        mealEntryRepository.getGoToFoods(date, hour)
+    }
+
     fun onQueryChange(q: String) {
         _query.value = q
         viewModelScope.launch {

@@ -71,10 +71,12 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.dirac.mactrack.data.food.foodIcon
+import com.dirac.mactrack.data.entity.MealEntry
 import com.dirac.mactrack.ui.common.CreateMenuItem
 import com.dirac.mactrack.ui.common.EmptyHint
 import com.dirac.mactrack.ui.common.FoodThumbnail
 import com.dirac.mactrack.ui.common.displayPortionAmount
+import java.time.LocalTime
 import kotlin.math.roundToInt
 
 internal fun servingText(amount: Double): String =
@@ -120,6 +122,7 @@ fun UnifiedSearchScreen(
     // "Log" action for "Done". `picker` is "meal" or "recipe" (blank = normal log-to-today mode).
     val isPicker = picker.isNotBlank()
     val tabs = if (isPicker) listOf("All", "Foods") else TABS
+    val searchHour = remember(targetHour) { targetHour ?: LocalTime.now().hour }
     val nutrition = if (isPicker) null else {
         val date by viewModel.selectedDate.collectAsState()
         val dayNutrition by viewModel.dayNutrition.collectAsState()
@@ -211,7 +214,7 @@ fun UnifiedSearchScreen(
 
         Column(modifier = Modifier.fillMaxWidth().weight(1f).padding(top = 8.dp)) {
             when (tab) {
-                0 -> AllTab(query, recent, custom, common, branded, searchingBranded, onOpenFood, viewModel, isPicker)
+                0 -> AllTab(query, recent, custom, common, branded, searchingBranded, onOpenFood, viewModel, isPicker, searchHour)
                 1 -> FoodsTab(savedFoods, onOpenFood, viewModel, isPicker)
                 2 -> MealsTab(query, templates, viewModel)
                 3 -> RecipesTab(query, recipes, onOpenFood)
@@ -352,32 +355,51 @@ private fun AllTab(
     searchingBranded: Boolean,
     onOpenFood: (String, String) -> Unit,
     viewModel: UnifiedSearchViewModel,
-    isPicker: Boolean
+    isPicker: Boolean,
+    searchHour: Int
 ) {
     val favorites by viewModel.favorites.collectAsState()
+    val goTo = if (!isPicker && query.isBlank()) {
+        val foods by remember(viewModel, searchHour) { viewModel.goToFoods(searchHour) }
+            .collectAsState(initial = emptyList())
+        foods
+    } else emptyList()
+    val otherRecent = remember(recent, goTo) {
+        val suggested = goTo.map { it.sourceType to it.sourceId }.toSet()
+        recent.filterNot { (it.sourceType to it.sourceId) in suggested }
+    }
+
+    @Composable
+    fun HistoryRow(entry: MealEntry) {
+        val sourceId = entry.sourceId ?: return
+        FoodRow(
+            name = entry.foodName,
+            line = "Last ${displayPortionAmount(entry.amount)} ${entry.unitLabel ?: entry.unit} · " +
+                "${entry.calories.roundToInt()} cal · ${entry.proteinG.roundToInt()}P ${entry.carbG.roundToInt()}C ${entry.fatG.roundToInt()}F",
+            onOpen = {
+                if (isPicker) viewModel.addIngredient(entry.sourceType, sourceId, entry.foodName)
+                else onOpenFood(entry.sourceType, sourceId)
+            },
+            onAdd = {
+                if (isPicker) viewModel.addIngredient(entry.sourceType, sourceId, entry.foodName)
+                else viewModel.addRecentToCart(entry)
+            }
+        )
+    }
+
     LazyColumn(
         modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp),
         contentPadding = PaddingValues(bottom = 8.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         if (query.isBlank()) {
-            if (recent.isNotEmpty()) {
+            if (goTo.isNotEmpty()) {
+                item { SectionLabel("Go-to foods") }
+                items(goTo, key = { "go_to_${it.id}" }) { HistoryRow(it) }
+            }
+            if (otherRecent.isNotEmpty()) {
                 item { SectionLabel("Recent") }
-                items(items = recent, key = { "r_" + it.id }) { entry ->
-                    FoodRow(
-                        name = entry.foodName,
-                        line = "Last ${displayPortionAmount(entry.amount)} ${entry.unitLabel ?: entry.unit} · " +
-                            "${entry.calories.roundToInt()} cal · ${entry.proteinG.roundToInt()}P ${entry.carbG.roundToInt()}C ${entry.fatG.roundToInt()}F",
-                        onOpen = { entry.sourceId?.let { if (isPicker) viewModel.addIngredient(entry.sourceType, it, entry.foodName) else onOpenFood(entry.sourceType, it) } },
-                        onAdd = {
-                            if (isPicker) {
-                                entry.sourceId?.let { viewModel.addIngredient(entry.sourceType, it, entry.foodName) }
-                            } else {
-                                viewModel.addRecentToCart(entry)
-                            }
-                        }
-                    )
-                }
+                items(otherRecent, key = { "r_${it.id}" }) { HistoryRow(it) }
             }
             // Favorites sit after Recent, before anything else.
             if (favorites.isNotEmpty()) {
