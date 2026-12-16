@@ -38,9 +38,9 @@ interface MealEntryDao {
     @Query(
         "SELECT date, SUM(calories) AS calories, SUM(proteinG) AS proteinG, " +
             "SUM(carbG) AS carbG, SUM(fatG) AS fatG FROM meal_entries " +
-            "WHERE date >= :since GROUP BY date ORDER BY date"
+            "WHERE date >= :since AND (:until IS NULL OR date < :until) GROUP BY date ORDER BY date"
     )
-    fun getDailyTotals(since: String): Flow<List<DailyTotals>>
+    fun getDailyTotals(since: String, until: String? = null): Flow<List<DailyTotals>>
 
     @Query("SELECT * FROM meal_entries WHERE id = :id")
     suspend fun getById(id: String): MealEntry?

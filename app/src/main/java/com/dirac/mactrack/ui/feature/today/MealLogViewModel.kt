@@ -26,9 +26,16 @@ import com.dirac.mactrack.data.repository.GoalRepository
 import com.dirac.mactrack.data.repository.MealEntryRepository
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import java.time.LocalDate
+
+internal data class DayCalorieProgress(val calories: Double, val goal: Double) {
+    val fraction: Float get() = (calories / goal).coerceIn(0.0, 1.0).toFloat()
+    val nearGoal: Boolean get() = calories in (goal * 0.95)..(goal * 1.05)
+}
 
 class MealLogViewModel(
     private val mealEntryRepository: MealEntryRepository,
@@ -54,6 +61,23 @@ class MealLogViewModel(
     val goal: StateFlow<Goal?> = logDateStore.date
         .flatMapLatest { goalRepository.getGoalForDate(it) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
+
+    internal fun weekCalorieProgress(start: LocalDate): Flow<Map<LocalDate, DayCalorieProgress>> {
+        val dates = List(7) { start.plusDays(it.toLong()) }
+        val goals = combine(dates.map(goalRepository::getGoalForDate)) { it.toList() }
+        val totals = mealEntryRepository.getDailyTotals(start.toString(), start.plusDays(7).toString())
+        return combine(totals, goals) { entries, weekGoals ->
+            val caloriesByDate = entries.associate { it.date to it.calories }
+            buildMap {
+                dates.zip(weekGoals).forEach { (date, dayGoal) ->
+                    val target = dayGoal?.calorieGoal
+                    if (target != null && target > 0) {
+                        put(date, DayCalorieProgress(caloriesByDate[date.toString()] ?: 0.0, target))
+                    }
+                }
+            }
+        }
+    }
 
     // The full portion list for the entry being edited in the bottom sheet, loaded lazily so
     // the pad can offer every unit, not just the one that was logged. Null until it loads; the
