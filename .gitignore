@@ -20,3 +20,4 @@ google-services.json
 /.worktrees/
 /.audit/
 /AGENTS.md
+/.agents/skills/

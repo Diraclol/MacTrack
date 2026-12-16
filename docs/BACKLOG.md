@@ -22,13 +22,15 @@ Each needs a `Migration(N-1, N)`, a database version bump, and a device build so
 
 ### Follow-ups (no schema)
 
-- [~] **DEV-1: Bound manual Noodle execution.** The launch-preflight slice is implemented and
-      fixture-tested. The launcher blocks execution and reports stale state or missing worker
-      prerequisites. The first v0.1.5 run repeatedly launched empty
-      scheduler sessions. Completion also called the read-only backlog adapter with an unsupported
-      positional ID and exited. Keep the loop on hold until a bounded trial proves one selected
-      execute stage, review before integration, and no main-checkout or backlog changes. Use
-      [BACKLOG_WORKFLOW.md](BACKLOG_WORKFLOW.md) for supervised steps meanwhile.
+- [ ] **DEV-1: Revisit bounded manual orchestration.** Paused. The local launcher,
+      provider routing, adapter, preflight, and worker skills have been retired. Direct,
+      supervised development continues through [BACKLOG_WORKFLOW.md](BACKLOG_WORKFLOW.md).
+      The first v0.1.5 trial injected empty scheduler runs and failed completion handling.
+      Preserve the [native candidate patch and reproduction notes](../tools/noodle/patches/README.md)
+      for a future isolated evaluation. The patched CLI was built but never installed or
+      exercised in a live trial. Before adopting an orchestrator, prove one selected execute
+      stage, review before integration, no automatic backlog changes, and safe restart behavior.
+      Re-select the runtime and model during that work; no local provider is configured now.
 - [ ] **RESEARCH-2: Other barcode nutrition databases.** Open Food Facts stays primary (free, keyless,
       global, Canada-friendly). USDA FoodData Central "Branded" is a possible optional fallback when OFF
       misses a code (has GTIN/UPC + extra micronutrients, but needs a key and is US-centric).

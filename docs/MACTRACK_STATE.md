@@ -28,16 +28,21 @@ photo and logs the result after review.
 
 ## In flight
 
-Development checkpoint, 2026-12-15: the modern UI and editable queue are verified for the saved checkpoint.
-UI-10 now has five Compose tests verified on an isolated Android 16 emulator against
-that current UI. App and test APK builds pass, and all 53 JVM tests are green. Espresso was updated
-from 3.5.1 to 3.7.0 to fix the removed `InputManager.getInstance` call in the test runtime.
-The checkpoint includes the tests and compatibility fix. Follow [BACKLOG_WORKFLOW.md](BACKLOG_WORKFLOW.md)
-for bounded slices and usage checks. Noodle v0.1.5 remains on hold under DEV-1 because its first loop
-repeatedly launched empty schedulers and failed completion through the read-only backlog adapter.
-The approved DEV-1 preflight slice now blocks launches and checks runtime state, process access,
-reviewed manual configuration, and worker rules/setup/base. Fixture tests cover blocked execution
-and permitted diagnostics. Bounded dispatch and completion remain unfinished, so the loop stays paused.
+Development checkpoint, 2026-12-15: the modern UI and editable queue are verified.
+Five Food Log Compose tests passed on an isolated Android 16 emulator at the saved
+checkpoint. App and test APK builds passed, and all 53 JVM tests were green. Espresso
+3.7.0 resolves the removed `InputManager.getInstance` call in that test runtime.
+
+Tooling cleanup, 2026-12-16: the local orchestration launcher, provider configuration,
+adapter, preflight, and worker skills are removed. The temporary worker checkouts have
+no unique commits; their dirty source was exported before retiring them. Continue
+direct development using [BACKLOG_WORKFLOW.md](BACKLOG_WORKFLOW.md) and the standalone
+`tools/verify-ui.ps1` verifier. No production app source or schema changed in this cleanup.
+
+DEV-1 is paused in the backlog. Its native v0.1.5 manual-gate candidate is preserved in
+[the patch and reproduction notes](../tools/noodle/patches/README.md). Genuine upstream
+UI assets and the full Windows candidate CLI were built, but the candidate remains
+uninstalled and has never had a live trial. No launcher or provider routing is active.
 
 - **AI-4 (ingredient list -> recipe/meal).** The deterministic core and the preview/save flow are
   built; it still needs on-device testing with a real Gemini key. See

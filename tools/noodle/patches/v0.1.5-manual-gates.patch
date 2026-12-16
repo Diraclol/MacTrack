@@ -1,0 +1,491 @@
+diff --git a/loop/control_orders.go b/loop/control_orders.go
+index b1094ee..7ad599f 100644
+--- a/loop/control_orders.go
++++ b/loop/control_orders.go
+@@ -149,6 +149,9 @@ func (l *Loop) controlSkip(orderID string) error {
+ }
+ 
+ func (l *Loop) controlRequeue(orderID string) error {
++	if l.manualMode() {
++		return fmt.Errorf("manual mode blocks requeue")
++	}
+ 	orderID = strings.TrimSpace(orderID)
+ 	if orderID == "" {
+ 		return fmt.Errorf("requeue requires order_id")
+diff --git a/loop/control_scheduler.go b/loop/control_scheduler.go
+index 52f36b8..7fbacc4 100644
+--- a/loop/control_scheduler.go
++++ b/loop/control_scheduler.go
+@@ -13,6 +13,9 @@ import (
+ // constructs a synthetic cookHandle and calls advanceAndPersist for full
+ // completion side effects (events, adapter "done" on final stage).
+ func (l *Loop) controlAdvance(orderID string) error {
++	if l.manualMode() {
++		return fmt.Errorf("manual mode requires review before advancement")
++	}
+ 	orderID = strings.TrimSpace(orderID)
+ 	if orderID == "" {
+ 		return fmt.Errorf("advance requires order_id")
+diff --git a/loop/cook_completion.go b/loop/cook_completion.go
+index 2d427f8..f256774 100644
+--- a/loop/cook_completion.go
++++ b/loop/cook_completion.go
+@@ -118,6 +118,9 @@ func (l *Loop) handleCompletion(ctx context.Context, cook *cookHandle, resultSta
+ 	}
+ 
+ 	if resultStatus == StageResultCompleted {
++		if l.manualMode() {
++			return l.parkPendingReview(cook, "manual execute completed; operator review required")
++		}
+ 		if isScheduleStage(cook.stage) {
+ 			return l.handleScheduleCompletion(cook)
+ 		}
+@@ -222,7 +225,7 @@ func (l *Loop) handleStageFailure(ctx context.Context, cook *cookHandle, resultS
+ 	}
+ 
+ 	// Check for stage_yield — agent declared its deliverable complete before exit.
+-	if yield := l.readStageYield(cook.session.ID()); yield != nil {
++	if yield := l.readStageYield(cook.session.ID()); yield != nil && !l.manualMode() {
+ 		l.logger.Info("stage_yield overrides non-clean exit",
+ 			"order", cook.orderID, "session", cook.session.ID(), "exit_status", status)
+ 		l.forwardToScheduler(cook, "stage_yield", yield.Message, nil)
+diff --git a/loop/cook_spawn.go b/loop/cook_spawn.go
+index c474c7f..72c3a39 100644
+--- a/loop/cook_spawn.go
++++ b/loop/cook_spawn.go
+@@ -42,6 +42,15 @@ func (l *Loop) atMaxConcurrency() bool {
+ }
+ 
+ func (l *Loop) spawnCook(ctx context.Context, cand dispatchCandidate, order Order, opts spawnOptions) error {
++	if l.manualMode() {
++		orders, err := l.currentOrders()
++		if err != nil {
++			return err
++		}
++		if !l.manualDispatchReady(orders) || cand.OrderID != orders.Orders[0].ID || cand.StageIndex != 0 || cand.Stage.TaskKey != "execute" || (cand.Stage.Skill != "" && cand.Stage.Skill != "execute") || opts.attempt != 0 || opts.resume != "" {
++			return fmt.Errorf("manual dispatch requires one idle pending execute stage; retries are blocked")
++		}
++	}
+ 	if isScheduleStage(cand.Stage) {
+ 		return l.spawnSchedule(ctx, order, opts.attempt, opts.resume)
+ 	}
+@@ -178,7 +187,7 @@ func (l *Loop) dispatchSession(ctx context.Context, req loopruntime.DispatchRequ
+ 	if err == nil {
+ 		return session, RuntimeFallbackOutcome{}, nil
+ 	}
+-	if runtimeName != "process" {
++	if runtimeName != "process" && !l.manualMode() {
+ 		if fallback := l.deps.Runtimes["process"]; fallback != nil {
+ 			l.logger.Warn("runtime dispatch failed, falling back to process", "runtime", runtimeName, "error", err)
+ 			req.Runtime = "process"
+diff --git a/loop/cook_steer.go b/loop/cook_steer.go
+index 26c60af..3f43db2 100644
+--- a/loop/cook_steer.go
++++ b/loop/cook_steer.go
+@@ -150,6 +150,9 @@ func (l *Loop) steerLive(sessionID string, controller interface {
+ 
+ // steerRespawn is the original kill+respawn steer path for non-steerable sessions.
+ func (l *Loop) steerRespawn(cook *cookHandle, prompt string) error {
++	if l.manualMode() {
++		return fmt.Errorf("manual mode blocks respawn")
++	}
+ 	resumeCtx := buildSteerResumeContext(l.runtimeDir, cook.session.ID())
+ 	steerPrompt := strings.TrimSpace(prompt)
+ 	if resumeCtx != "" {
+diff --git a/loop/loop_cycle_pipeline.go b/loop/loop_cycle_pipeline.go
+index 2bf811c..1fe4654 100644
+--- a/loop/loop_cycle_pipeline.go
++++ b/loop/loop_cycle_pipeline.go
+@@ -178,6 +178,9 @@ func (l *Loop) emitPromotedOrders() {
+ // bootstrapped or injected. Handles idle transition, empty-backlog bootstrap,
+ // and mise-change injection.
+ func (l *Loop) ensureScheduleIfNeeded(brief mise.Brief, orders *OrdersFile, miseChanged bool) (idle bool, err error) {
++	if l.manualMode() {
++		return false, nil
++	}
+ 	if len(l.cooks.activeCooksByOrder) == 0 && len(l.cooks.adoptedTargets) == 0 && !hasNonScheduleOrders(*orders) {
+ 		idle, err = l.bootstrapScheduleIfEmpty(brief, orders)
+ 		if err != nil || idle {
+@@ -225,6 +228,26 @@ func (l *Loop) applyRoutingDefaults(orders *OrdersFile) error {
+ }
+ 
+ func (l *Loop) prepareOrdersForCycle(brief mise.Brief, warnings []string, miseChanged bool) (OrdersFile, bool, error) {
++	if l.manualMode() {
++		orders, err := l.currentOrders()
++		if err != nil {
++			return OrdersFile{}, false, err
++		}
++		if err := l.validateManualSnapshot(orders); err != nil {
++			return OrdersFile{}, false, err
++		}
++		if !l.manualDispatchReady(orders) {
++			return orders, false, nil
++		}
++		normalized, _, err := NormalizeAndValidateOrders(orders, l.registry, l.config)
++		if err != nil {
++			return OrdersFile{}, false, err
++		}
++		if err := l.validateManualSnapshot(normalized); err != nil {
++			return OrdersFile{}, false, err
++		}
++		return normalized, true, nil
++	}
+ 	promoted, emptyPromotion, err := l.mergeOrdersNext()
+ 	if err := l.handlePromotionResult(promoted, emptyPromotion, err); err != nil {
+ 		return OrdersFile{}, false, err
+@@ -346,6 +369,9 @@ func (l *Loop) emitSyncWarnings(warnings []string) {
+ }
+ 
+ func (l *Loop) planCycleSpawns(orders OrdersFile, brief mise.Brief, capacity int) []dispatchCandidate {
++	if l.manualMode() && !l.manualDispatchReady(orders) {
++		return nil
++	}
+ 	if l.mergeQueue != nil {
+ 		if l.mergeQueue.Pending()+l.mergeQueue.InFlight() > mergeBackpressureLimit {
+ 			return nil
+diff --git a/loop/manual_gates.go b/loop/manual_gates.go
+new file mode 100644
+index 0000000..54d4fe6
+--- /dev/null
++++ b/loop/manual_gates.go
+@@ -0,0 +1,30 @@
++package loop
++
++import (
++	"fmt"
++	"strings"
++)
++
++func (l *Loop) manualMode() bool { return l.config.Mode == "manual" }
++
++func (l *Loop) validateManualSnapshot(orders OrdersFile) error {
++	if len(orders.Orders) != 1 {
++		return fmt.Errorf("manual mode requires exactly one execute order")
++	}
++	o := orders.Orders[0]
++	if strings.TrimSpace(o.ID) == "" || isScheduleOrder(o) || isScheduleBootstrapOrder(o) || len(o.Stages) != 1 {
++		return fmt.Errorf("manual mode requires one non-scheduler order with one stage")
++	}
++	s := o.Stages[0]
++	if s.TaskKey != "execute" || (s.Skill != "" && s.Skill != "execute") {
++		return fmt.Errorf("manual mode only permits execute")
++	}
++	return nil
++}
++
++func (l *Loop) manualDispatchReady(orders OrdersFile) bool {
++	return l.validateManualSnapshot(orders) == nil &&
++		orders.Orders[0].Status == OrderStatusActive && orders.Orders[0].Stages[0].Status == StageStatusPending &&
++		len(l.cooks.activeCooksByOrder) == 0 && len(l.cooks.adoptedTargets) == 0 &&
++		len(l.cooks.adoptedSessions) == 0 && len(l.cooks.pendingReview) == 0 && l.bootstrapInFlight == nil
++}
+diff --git a/loop/manual_gates_test.go b/loop/manual_gates_test.go
+new file mode 100644
+index 0000000..56e033d
+--- /dev/null
++++ b/loop/manual_gates_test.go
+@@ -0,0 +1,211 @@
++package loop
++
++import (
++	"context"
++	"encoding/json"
++	"errors"
++	"github.com/poteto/noodle/config"
++	"github.com/poteto/noodle/event"
++	"github.com/poteto/noodle/mise"
++	loopruntime "github.com/poteto/noodle/runtime"
++	"os"
++	"path/filepath"
++	"testing"
++	"time"
++)
++
++func TestManualSnapshotRejectsUnsafePlans(t *testing.T) {
++	cfg := config.DefaultConfig()
++	cfg.Mode = "manual"
++	l := New(t.TempDir(), "noodle", cfg, Dependencies{})
++	valid := OrdersFile{Orders: []Order{testOrder("42", "execute", "execute", "codex", "test")}}
++	if err := l.validateManualSnapshot(valid); err != nil {
++		t.Fatal(err)
++	}
++	for _, change := range []func(*OrdersFile){
++		func(o *OrdersFile) { o.Orders = append(o.Orders, o.Orders[0]) },
++		func(o *OrdersFile) { o.Orders[0].Stages = append(o.Orders[0].Stages, o.Orders[0].Stages[0]) },
++		func(o *OrdersFile) { o.Orders[0].Stages[0].TaskKey = "schedule" },
++		func(o *OrdersFile) { o.Orders[0].Stages[0].Skill = "schedule" },
++		func(o *OrdersFile) { o.Orders[0].ID = "schedule" },
++	} {
++		o := OrdersFile{Orders: []Order{testOrder("42", "execute", "execute", "codex", "test")}}
++		change(&o)
++		if err := l.validateManualSnapshot(o); err == nil {
++			t.Fatalf("accepted unsafe snapshot: %+v", o)
++		}
++		if c := l.planCycleSpawns(o, mise.Brief{}, 1); len(c) != 0 {
++			t.Fatalf("planned unsafe snapshot: %+v", c)
++		}
++	}
++}
++
++func manualFixture(t *testing.T) (*Loop, OrdersFile, *fakeWorktree, *fakeAdapterRunner, *mockRuntime) {
++	t.Helper()
++	dir := t.TempDir()
++	runtimeDir := filepath.Join(dir, ".noodle")
++	if err := os.MkdirAll(runtimeDir, 0755); err != nil {
++		t.Fatal(err)
++	}
++	orders := OrdersFile{Orders: []Order{testOrder("42", "execute", "execute", "claude", "claude-opus-4-6")}}
++	path := filepath.Join(runtimeDir, "orders.json")
++	if err := writeOrdersAtomic(path, orders); err != nil {
++		t.Fatal(err)
++	}
++	cfg := config.DefaultConfig()
++	cfg.Mode = "manual"
++	wt := &fakeWorktree{}
++	ar := &fakeAdapterRunner{}
++	rt := newMockRuntime()
++	l := New(dir, "noodle", cfg, Dependencies{Runtimes: map[string]loopruntime.Runtime{"process": rt}, Worktree: wt, Adapter: ar, Mise: &fakeMise{}, Monitor: fakeMonitor{}, Registry: testLoopRegistry(), Now: time.Now, OrdersFile: path})
++	if err := l.loadOrdersState(); err != nil {
++		t.Fatal(err)
++	}
++	return l, orders, wt, ar, rt
++}
++
++func TestManualCompletionParksBeforeIntegration(t *testing.T) {
++	for _, commits := range []bool{false, true} {
++		t.Run(map[bool]string{false: "no_commits", true: "commits"}[commits], func(t *testing.T) {
++			l, orders, wt, ar, _ := manualFixture(t)
++			wt.hasUnmergedCommits = map[string]bool{"worker": commits}
++			cook := &cookHandle{cookIdentity: cookIdentity{orderID: "42", stageIndex: 0, stage: orders.Orders[0].Stages[0]}, session: &adoptedSession{id: "session", status: "completed"}, worktreeName: "worker", worktreePath: "preserve"}
++			if err := l.handleCompletion(context.Background(), cook, StageResultCompleted, "completed"); err != nil {
++				t.Fatal(err)
++			}
++			if len(wt.merged)+len(wt.remoteMerged)+len(wt.cleaned)+len(ar.doneCalls) != 0 {
++				t.Fatal("integration or cleanup occurred")
++			}
++			after, err := l.currentOrders()
++			if err != nil {
++				t.Fatal(err)
++			}
++			if len(after.Orders) != 1 || after.Orders[0].Stages[0].Status != StageStatusPending {
++				t.Fatal("order advanced")
++			}
++			if len(l.cooks.pendingReview) != 1 {
++				t.Fatal("not parked")
++			}
++			l.cooks.pendingReview = nil
++			if err := l.loadPendingReview(); err != nil {
++				t.Fatal(err)
++			}
++			if l.cooks.pendingReview["42"].worktreePath != "preserve" {
++				t.Fatal("review did not persist")
++			}
++			if len(l.planCycleSpawns(orders, mise.Brief{}, 1)) != 0 {
++				t.Fatal("review redispatched")
++			}
++		})
++	}
++}
++
++func TestManualPlannerAndNativeBoundaries(t *testing.T) {
++	l, orders, _, _, rt := manualFixture(t)
++	if len(l.planCycleSpawns(orders, mise.Brief{}, 1)) != 1 {
++		t.Fatal("valid stage not planned")
++	}
++	l.cooks.activeCooksByOrder["other"] = &cookHandle{}
++	if len(l.planCycleSpawns(orders, mise.Brief{}, 1)) != 0 {
++		t.Fatal("active redispatch")
++	}
++	delete(l.cooks.activeCooksByOrder, "other")
++	l.cooks.adoptedTargets["other"] = "session"
++	if len(l.planCycleSpawns(orders, mise.Brief{}, 1)) != 0 {
++		t.Fatal("adopted redispatch")
++	}
++	delete(l.cooks.adoptedTargets, "other")
++	if _, err := l.ensureScheduleIfNeeded(mise.Brief{}, &orders, true); err != nil {
++		t.Fatal(err)
++	}
++	if len(orders.Orders) != 1 {
++		t.Fatal("scheduler injected")
++	}
++	if err := l.spawnSchedule(context.Background(), orders.Orders[0], 0, ""); err == nil {
++		t.Fatal("scheduler allowed")
++	}
++	if err := l.spawnBootstrapIfNeeded(context.Background(), orders.Orders[0]); err == nil {
++		t.Fatal("bootstrap allowed")
++	}
++	if err := l.controlAdvance("42"); err == nil {
++		t.Fatal("advance allowed")
++	}
++	if err := l.controlRequeue("42"); err == nil {
++		t.Fatal("requeue allowed")
++	}
++	if len(rt.calls) != 0 {
++		t.Fatal("unexpected dispatch")
++	}
++}
++
++func TestManualFailureStaysFailure(t *testing.T) {
++	l, orders, _, ar, _ := manualFixture(t)
++	writer, err := event.NewEventWriter(l.runtimeDir, "session")
++	if err != nil {
++		t.Fatal(err)
++	}
++	if err := writer.Append(context.Background(), event.Event{Type: event.EventStageYield, SessionID: "session", Timestamp: time.Now(), Payload: json.RawMessage(`{"message":"deliverable complete"}`)}); err != nil {
++		t.Fatal(err)
++	}
++	if l.readStageYield("session") == nil {
++		t.Fatal("yield fixture unreadable")
++	}
++	cook := &cookHandle{cookIdentity: cookIdentity{orderID: "42", stageIndex: 0, stage: orders.Orders[0].Stages[0]}, session: &adoptedSession{id: "session", status: "failed"}}
++	if err := l.handleCompletion(context.Background(), cook, StageResultFailed, "failed"); err != nil {
++		t.Fatal(err)
++	}
++	after, err := l.currentOrders()
++	if err != nil {
++		t.Fatal(err)
++	}
++	if after.Orders[0].Status != OrderStatusFailed || len(l.cooks.pendingReview) != 0 || len(ar.doneCalls) != 0 {
++		t.Fatal("failure became success")
++	}
++}
++
++func TestManualDispatchOnceWithInProcessRuntime(t *testing.T) {
++	l, orders, wt, _, rt := manualFixture(t)
++	candidates := l.planCycleSpawns(orders, mise.Brief{}, 1)
++	ctx, cancel := context.WithCancel(context.Background())
++	defer cancel()
++	if err := l.spawnPlannedCandidates(ctx, candidates, orders); err != nil {
++		t.Fatal(err)
++	}
++	if len(rt.calls) != 1 || len(wt.created) != 1 {
++		t.Fatalf("dispatches=%d worktrees=%d", len(rt.calls), len(wt.created))
++	}
++	if err := l.spawnCook(ctx, candidates[0], orders.Orders[0], spawnOptions{}); err == nil {
++		t.Fatal("second dispatch accepted")
++	}
++	if len(rt.calls) != 1 {
++		t.Fatal("second session dispatched")
++	}
++	rt.sessions[0].complete("completed")
++}
++
++func TestManualNoRuntimeFallbackOrRestartReset(t *testing.T) {
++	l, orders, _, _, process := manualFixture(t)
++	remote := newMockRuntime()
++	remote.dispatchErr = errors.New("unavailable")
++	l.deps.Runtimes["remote"] = remote
++	if _, _, err := l.dispatchSession(context.Background(), loopruntime.DispatchRequest{Runtime: "remote"}); err == nil {
++		t.Fatal("expected dispatch failure")
++	}
++	if len(remote.calls) != 1 || len(process.calls) != 0 {
++		t.Fatal("automatic fallback dispatched")
++	}
++	orders.Orders[0].Stages[0].Status = StageStatusActive
++	if err := l.writeOrdersState(orders); err != nil {
++		t.Fatal(err)
++	}
++	if err := l.reconcileStaleActiveStages(); err != nil {
++		t.Fatal(err)
++	}
++	after, err := l.currentOrders()
++	if err != nil {
++		t.Fatal(err)
++	}
++	if after.Orders[0].Stages[0].Status != StageStatusActive || len(l.planCycleSpawns(after, mise.Brief{}, 1)) != 0 {
++		t.Fatal("stale active stage reset or dispatched")
++	}
++}
+diff --git a/loop/pending_review.go b/loop/pending_review.go
+index 2f958e2..03a172a 100644
+--- a/loop/pending_review.go
++++ b/loop/pending_review.go
+@@ -155,6 +155,9 @@ func defaultPendingReviewWorktreeName(orderID string, stageIndex int, taskKey st
+ // exists in orders.json. This covers the crash window between advancing
+ // orders.json and updating pending-review.json.
+ func (l *Loop) reconcilePendingReview() error {
++	if l.manualMode() {
++		return nil
++	}
+ 	if len(l.cooks.pendingReview) == 0 {
+ 		return nil
+ 	}
+diff --git a/loop/reconcile.go b/loop/reconcile.go
+index 1500682..f8ee452 100644
+--- a/loop/reconcile.go
++++ b/loop/reconcile.go
+@@ -137,6 +137,9 @@ func (l *Loop) recoverAdoptedSessions(ctx context.Context) error {
+ }
+ 
+ func (l *Loop) ensureScheduleOrderPresent() error {
++	if l.manualMode() {
++		return nil
++	}
+ 	injectedOrderID := ""
+ 	if err := l.mutateOrdersState(func(orders *OrdersFile) (bool, error) {
+ 		if hasScheduleOrder(*orders) || hasScheduleBootstrapOrder(*orders) {
+@@ -168,6 +171,9 @@ func (l *Loop) ensureScheduleOrderPresent() error {
+ }
+ 
+ func (l *Loop) reconcileStaleActiveStages() error {
++	if l.manualMode() {
++		return nil
++	}
+ 	return l.mutateOrdersState(func(orders *OrdersFile) (bool, error) {
+ 		changed := false
+ 		for oi := range orders.Orders {
+@@ -197,6 +203,9 @@ func (l *Loop) reconcileStaleActiveStages() error {
+ // reconcileFailedOrders removes failed orders from orders.json and stores
+ // summaries so the scheduler can decide whether to re-queue the work.
+ func (l *Loop) reconcileFailedOrders() error {
++	if l.manualMode() {
++		return nil
++	}
+ 	orders, err := l.currentOrders()
+ 	if err != nil {
+ 		return err
+@@ -282,6 +291,9 @@ type mergeMetadata struct {
+ //   - branch exists but not merged -> re-enqueue MergeRequest
+ //   - branch gone + no live session -> fail the stage
+ func (l *Loop) reconcileMergingStages() error {
++	if l.manualMode() {
++		return nil
++	}
+ 	merging, err := l.collectMergingStages()
+ 	if err != nil {
+ 		return err
+diff --git a/loop/schedule.go b/loop/schedule.go
+index 4f73c78..56044c0 100644
+--- a/loop/schedule.go
++++ b/loop/schedule.go
+@@ -131,6 +131,9 @@ func scheduleBootstrapOopsOrder(cfg config.Config) Order {
+ }
+ 
+ func (l *Loop) spawnSchedule(ctx context.Context, order Order, attempt int, resumePrompt string) error {
++	if l.manualMode() {
++		return fmt.Errorf("manual mode blocks scheduler dispatch")
++	}
+ 	l.schedulePromoted = false // reset: new schedule dispatch invalidates prior promotion
+ 	name := scheduleOrderID
+ 	stageIndex, stagePtr := activeStageForOrder(order)
+@@ -214,6 +217,9 @@ func (l *Loop) spawnSchedule(ctx context.Context, order Order, attempt int, resu
+ // schedule skill. Returns nil in all cases — the loop continues
+ // regardless of bootstrap status.
+ func (l *Loop) spawnBootstrapIfNeeded(ctx context.Context, order Order) error {
++	if l.manualMode() {
++		return fmt.Errorf("manual mode blocks bootstrap dispatch")
++	}
+ 	if l.bootstrapExhausted {
+ 		failureMetadata := eventFailureMetadataForLoop(CycleFailureClassDegradeContinue, "", nil)
+ 		l.logger.Warn("bootstrap exhausted — create .agents/skills/schedule/SKILL.md manually or check bootstrap skill output for errors",
+@@ -258,8 +264,8 @@ func (l *Loop) spawnBootstrapIfNeeded(ctx context.Context, order Order) error {
+ 		cookIdentity: cookIdentity{
+ 			orderID: order.ID,
+ 			stage: Stage{
+-				TaskKey: scheduleOrderID,
+-				Skill:   "bootstrap",
++				TaskKey:  scheduleOrderID,
++				Skill:    "bootstrap",
+ 				Provider: provider,
+ 				Model:    model,
+ 				Runtime:  "process",

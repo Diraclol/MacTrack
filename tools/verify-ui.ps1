@@ -1,5 +1,5 @@
 param(
-    [string]$Checkout = (Join-Path $PSScriptRoot '../..'),
+    [string]$Checkout = (Join-Path $PSScriptRoot '..'),
     [Parameter(Mandatory)]
     [ValidatePattern('^emulator-\d+$')]
     [string]$Serial,
