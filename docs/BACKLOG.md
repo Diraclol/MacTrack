@@ -68,10 +68,14 @@ before release at the user’s request.
       rollout — is in [SUPABASE_PLAN.md](SUPABASE_PLAN.md). Parked post-release.
 - [ ] **ACCT-2: Shared food database.** A moderated `shared_foods` table Btesters can grow, with
       server-side validation and rate-limiting so it can't be poisoned. SUPABASE_PLAN §2b/§3; Phase 4.
-- [ ] **AI-1: Vision extras (opt-in, bring-your-own Gemini key).** Photo + a weight for a more accurate
+- [~] **AI-1: Vision extras (opt-in, bring-your-own Gemini key).** Photo + a weight for a more accurate
       estimate; a menu photo -> cutting/bulking suggestion. Provider defaults to Gemini (bring-your-own AI
       Studio key; model access and quotas vary). Slices 1-3 (chat, vision, log-this) already shipped; these
-      are further use cases. The key stays in Keystore-encrypted prefs, never embedded.
+      are further use cases. Photo weight input is built: optional grams beside the attachment,
+      dot/comma decimals, validated before Send, included in the visible user message and cleared
+      when the attachment is removed/replaced/sent. Menu-photo workflow and a real-food model trial
+      remain. Debug build, 61 JVM tests and 12 emulator tests pass (three photo-input cases and
+      nine tool regressions). See [AI1_PLAN.md](AI1_PLAN.md). The key stays encrypted, never embedded.
 - [x] **AI-3: Read-only tools and daily context.** Reopened and verified at the user’s request,
       2026-12-16. Saved/CNF food search, OFF barcode lookup and selected-day historical goals/totals
       are wired through real function calls. Preserves provider metadata, validates arguments and

@@ -59,6 +59,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import android.widget.Toast
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.dirac.mactrack.data.ai.PhotoEstimateInput
 import com.dirac.mactrack.data.ai.ImageEncoder
 import com.dirac.mactrack.data.ai.MacroParser
 import com.dirac.mactrack.data.ai.recipe.BuildTarget
@@ -76,6 +77,7 @@ fun AiScreen(onOpenSettings: () -> Unit, modifier: Modifier = Modifier) {
     val hasKey by vm.hasKey.collectAsState()
     val model by vm.model.collectAsState()
     val pendingImage by vm.pendingImage.collectAsState()
+    val photoWeight by vm.photoWeight.collectAsState()
 
     var input by rememberSaveable { mutableStateOf("") }
     var review by remember { mutableStateOf<MacroParser.Estimate?>(null) }
@@ -152,14 +154,14 @@ fun AiScreen(onOpenSettings: () -> Unit, modifier: Modifier = Modifier) {
         TrackerPanel(modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp)) {
             // Attached-photo thumbnail (before sending), with a remove button.
             pendingImage?.let { img ->
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.padding(bottom = 8.dp)
-                ) {
-                    DataUrlImage(dataUrl = img, modifier = Modifier.size(56.dp).clip(RoundedCornerShape(10.dp)))
-                    IconButton(onClick = { vm.clearPendingImage() }) {
-                        Icon(Icons.Filled.Close, contentDescription = "Remove photo")
+                Column(Modifier.fillMaxWidth().padding(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        DataUrlImage(dataUrl = img, modifier = Modifier.size(56.dp).clip(RoundedCornerShape(10.dp)))
+                        IconButton(onClick = { vm.clearPendingImage() }) {
+                            Icon(Icons.Filled.Close, contentDescription = "Remove photo")
+                        }
                     }
+                    PhotoWeightField(value = photoWeight, onValueChange = vm::setPhotoWeight)
                 }
             }
             Row(
@@ -191,7 +193,8 @@ fun AiScreen(onOpenSettings: () -> Unit, modifier: Modifier = Modifier) {
                         vm.send(input)
                         input = ""
                     },
-                    enabled = (input.isNotBlank() || pendingImage != null) && !isStreaming
+                    enabled = (input.isNotBlank() || pendingImage != null) && !isStreaming &&
+                        (pendingImage == null || PhotoEstimateInput.validWeight(photoWeight))
                 ) {
                     Icon(Icons.AutoMirrored.Filled.Send, contentDescription = "Send")
                 }
@@ -212,6 +215,21 @@ fun AiScreen(onOpenSettings: () -> Unit, modifier: Modifier = Modifier) {
             }
         )
     }
+}
+
+@Composable
+internal fun PhotoWeightField(value: String, onValueChange: (String) -> Unit) {
+    val valid = PhotoEstimateInput.validWeight(value)
+    OutlinedTextField(
+        value = value,
+        onValueChange = onValueChange,
+        label = { Text("Food weight (g, optional)") },
+        supportingText = { Text(if (valid) "Food only, without the container." else "Enter a positive weight in grams.") },
+        isError = !valid,
+        singleLine = true,
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+        modifier = Modifier.fillMaxWidth()
+    )
 }
 
 @Composable

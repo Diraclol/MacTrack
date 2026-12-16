@@ -10,6 +10,7 @@ import com.dirac.mactrack.MacTrackApplication
 import com.dirac.mactrack.data.ai.AssistantConversation
 import com.dirac.mactrack.data.ai.AssistantToolRunner
 import com.dirac.mactrack.data.ai.AssistantTools
+import com.dirac.mactrack.data.ai.PhotoEstimateInput
 import com.dirac.mactrack.data.ai.AiClient
 import com.dirac.mactrack.data.ai.AiSettingsStore
 import com.dirac.mactrack.data.ai.ChatMessage
@@ -106,8 +107,18 @@ class AiViewModel(
     private val _pendingImage = MutableStateFlow<String?>(null)
     val pendingImage: StateFlow<String?> = _pendingImage.asStateFlow()
 
-    fun attachImage(dataUrl: String) { _pendingImage.value = dataUrl }
-    fun clearPendingImage() { _pendingImage.value = null }
+    private val _photoWeight = MutableStateFlow("")
+    val photoWeight: StateFlow<String> = _photoWeight.asStateFlow()
+
+    fun setPhotoWeight(text: String) { if (_pendingImage.value != null) _photoWeight.value = text }
+    fun attachImage(dataUrl: String) {
+        _photoWeight.value = ""
+        _pendingImage.value = dataUrl
+    }
+    fun clearPendingImage() {
+        _pendingImage.value = null
+        _photoWeight.value = ""
+    }
 
     val baseUrl: StateFlow<String> = settings.baseUrl
     val model: StateFlow<String> = settings.model
@@ -127,11 +138,12 @@ class AiViewModel(
         val image = _pendingImage.value
         if ((trimmed.isEmpty() && image == null) || _isStreaming.value) return
 
-        // If only a photo is attached, ask the obvious question for it.
-        val userText = trimmed.ifEmpty { "Estimate the calories and macros of this food." }
+        val weight = _photoWeight.value
+        if (image != null && !PhotoEstimateInput.validWeight(weight)) return
+        val userText = if (image != null) PhotoEstimateInput.prompt(trimmed, weight) else trimmed
 
         add(UiMessage(nextId++, "user", userText, imageDataUrl = image))
-        _pendingImage.value = null
+        clearPendingImage()
         // Build the API history from what's shown so far (before the assistant placeholder).
         val history = buildList {
             add(ChatMessage("system", SYSTEM_PROMPT))

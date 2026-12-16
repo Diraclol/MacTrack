@@ -17,6 +17,7 @@ Index of the project's documentation. New here? Read **MACTRACK_STATE** for wher
 |---|---|
 | [GEMINI_MODELS.md](GEMINI_MODELS.md) | Gemini model IDs, lifecycle changes, and the Neon quota trial. |
 | [BARCODE_SOURCES.md](BARCODE_SOURCES.md) | Barcode nutrition provider research and integration tradeoffs. |
+| [AI1_PLAN.md](AI1_PLAN.md) | Photo-weight input and remaining vision extras. |
 | [AI3_PLAN.md](AI3_PLAN.md) | Read-only food lookup and selected-day assistant tools. |
 | [AI4_PLAN.md](AI4_PLAN.md) | Design + staged build for turning an ingredient list into a saved recipe or meal. |
 
