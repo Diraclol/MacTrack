@@ -1,6 +1,8 @@
 package com.dirac.mactrack.data.repository
 
 import android.content.Context
+import com.dirac.mactrack.ui.theme.DashboardLayout
+import com.dirac.mactrack.ui.theme.DashboardSection
 import com.dirac.mactrack.ui.theme.FoodLogTotalsMode
 import com.dirac.mactrack.ui.theme.StartScreen
 import com.dirac.mactrack.ui.theme.ThemeMode
@@ -83,13 +85,34 @@ class ThemeRepository(context: Context) {
         _aiEnabled.value = enabled
     }
 
-    // Show a weight-trend graph card on the dashboard. Off by default (keeps the dashboard to one page).
-    private val _dashboardWeightGraph = MutableStateFlow(prefs.getBoolean("dashboard_weight_graph", false))
-    val dashboardWeightGraph: StateFlow<Boolean> = _dashboardWeightGraph.asStateFlow()
+    private val _dashboardLayout = MutableStateFlow(loadDashboardLayout())
+    internal val dashboardLayout = _dashboardLayout.asStateFlow()
 
     fun setDashboardWeightGraph(enabled: Boolean) {
-        prefs.edit().putBoolean("dashboard_weight_graph", enabled).apply()
-        _dashboardWeightGraph.value = enabled
+        val layout = _dashboardLayout.value
+        val weight = DashboardSection.Weight
+        val hidden = if (enabled) layout.hidden - weight else layout.hidden + weight
+        setDashboardLayout(layout.copy(hidden = hidden))
+    }
+
+    internal fun setDashboardLayout(layout: DashboardLayout) {
+        prefs.edit()
+            .putString("dashboard_section_order", layout.order.joinToString(",") { it.name })
+            .putStringSet("dashboard_hidden_sections", layout.hidden.map { it.name }.toSet())
+            .putBoolean("dashboard_weight_graph", DashboardSection.Weight !in layout.hidden)
+            .apply()
+        _dashboardLayout.value = layout
+    }
+
+    private fun loadDashboardLayout(): DashboardLayout {
+        val sections = DashboardSection.entries
+        val names = sections.associateBy { it.name }
+        val savedOrder = prefs.getString("dashboard_section_order", null)
+            ?.split(",")?.mapNotNull(names::get)?.distinct().orEmpty()
+        val hidden = prefs.getStringSet("dashboard_hidden_sections", null)
+            ?.mapNotNull(names::get)?.toSet()
+            ?: if (prefs.getBoolean("dashboard_weight_graph", false)) emptySet() else setOf(DashboardSection.Weight)
+        return DashboardLayout(savedOrder + sections.filterNot { it in savedOrder }, hidden)
     }
 
     private fun load(): ThemeMode =

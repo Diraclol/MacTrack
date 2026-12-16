@@ -140,7 +140,8 @@ fun MacTrackApp() {
                     },
                     onOpenTrends = { navController.navigate("trends") },
                     onOpenNutrient = { key -> navController.navigate("nutrient_detail/$key") },
-                    onOpenStreak = { navController.navigate("food_calendar") }
+                    onOpenStreak = { navController.navigate("food_calendar") },
+                    onOpenWeight = { navController.navigate("weight") }
                 )
             }
             composable("trends") {

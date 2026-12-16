@@ -16,10 +16,15 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Card
 import androidx.compose.material3.Button
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Tune
 import com.dirac.mactrack.ui.common.ScreenHeading
 import com.dirac.mactrack.ui.common.TrackerPanel
 import androidx.compose.material3.CardDefaults
@@ -32,6 +37,9 @@ import com.dirac.mactrack.ui.common.NutrientTileStyle
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -47,6 +55,7 @@ import com.dirac.mactrack.R
 import com.dirac.mactrack.data.entity.WeightEntry
 import com.dirac.mactrack.ui.common.ProfileAvatar
 import com.dirac.mactrack.ui.theme.ThemeViewModel
+import com.dirac.mactrack.ui.theme.DashboardSection
 import com.dirac.mactrack.ui.theme.SodiumColor
 import com.dirac.mactrack.ui.theme.PotassiumColor
 import com.dirac.mactrack.ui.theme.FiberColor
@@ -65,6 +74,7 @@ fun DashboardScreen(
     onOpenTrends: () -> Unit = {},
     onOpenNutrient: (String) -> Unit = {},
     onOpenStreak: () -> Unit = {},
+    onOpenWeight: () -> Unit = {},
     onAddFood: () -> Unit = {},
     onScanFood: () -> Unit = {}
 ) {
@@ -78,7 +88,9 @@ fun DashboardScreen(
     val weeklyNutrientAvg by viewModel.weeklyNutrientAvg.collectAsState()
     val loggedDates by viewModel.loggedDates.collectAsState()
     val weights by viewModel.weights.collectAsState()
-    val showWeightGraph by themeViewModel.dashboardWeightGraph.collectAsState()
+    val layout by themeViewModel.dashboardLayout.collectAsState()
+    var customize by remember { mutableStateOf(false) }
+    val visibleSections = remember(layout) { layout.order.filterNot { it in layout.hidden } }
 
     LazyColumn(
         modifier = modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 12.dp),
@@ -89,13 +101,18 @@ fun DashboardScreen(
             val dateLabel = "${today.dayOfWeek.getDisplayName(TextStyle.FULL, Locale.getDefault())}, " +
                     "${today.month.getDisplayName(TextStyle.FULL, Locale.getDefault())} ${today.dayOfMonth}"
             ScreenHeading("Dashboard", subtitle = dateLabel) {
-                ProfileAvatar(
-                    emoji = avatar,
-                    photoPath = avatarPhoto,
-                    size = 40.dp,
-                    emojiStyle = MaterialTheme.typography.titleLarge,
-                    modifier = Modifier.clickable { onOpenProfile() }
-                )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(onClick = { customize = true }) {
+                        Icon(Icons.Filled.Tune, contentDescription = "Customize Dashboard")
+                    }
+                    ProfileAvatar(
+                        emoji = avatar,
+                        photoPath = avatarPhoto,
+                        size = 40.dp,
+                        emojiStyle = MaterialTheme.typography.titleLarge,
+                        modifier = Modifier.clickable { onOpenProfile() }
+                    )
+                }
             }
         }
         item {
@@ -116,12 +133,20 @@ fun DashboardScreen(
                 }
             }
         }
-        item(key = "weekly-intake") { WeeklyIntakeCard(days = weeklyIntake, onOpenTrends = onOpenTrends) }
-        item { NutrientCard(avg = weeklyNutrientAvg, onOpenNutrient = onOpenNutrient) }
-        item { FoodStreakCard(loggedDates = loggedDates.toSet(), onClick = onOpenStreak) }
-        if (showWeightGraph) {
-            item { WeightTrendCard(weights = weights) }
+        items(visibleSections, key = { it.name }) { section ->
+            when (section) {
+                DashboardSection.WeeklyIntake -> WeeklyIntakeCard(days = weeklyIntake, onOpenTrends = onOpenTrends)
+                DashboardSection.Nutrients -> NutrientCard(avg = weeklyNutrientAvg, onOpenNutrient = onOpenNutrient)
+                DashboardSection.FoodLogging -> FoodStreakCard(loggedDates = loggedDates.toSet(), onClick = onOpenStreak)
+                DashboardSection.Weight -> WeightTrendCard(weights = weights, onClick = onOpenWeight)
+            }
         }
+    }
+    if (customize) {
+        DashboardCustomization(layout, onDismiss = { customize = false }, onSave = {
+            themeViewModel.setDashboardLayout(it)
+            customize = false
+        })
     }
 }
 
@@ -145,14 +170,7 @@ private fun NutrientCard(avg: NutrientAvg, onOpenNutrient: (String) -> Unit) {
             modifier = Modifier.fillMaxWidth().padding(14.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth().clickable { onOpenNutrient("sodium") },
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text("7-day nutrient average", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
-                Text("See more ›", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
-            }
+            DashboardSectionHeader("7-day nutrient average", "See all nutrients") { onOpenNutrient("sodium") }
             // One compact row of four (instead of a 2x2 grid) so the card is short enough to leave the
             // Food Logging card visible on the dashboard.
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -173,19 +191,12 @@ private fun NutrientCard(avg: NutrientAvg, onOpenNutrient: (String) -> Unit) {
 
 @Composable
 private fun FoodStreakCard(loggedDates: Set<String>, onClick: () -> Unit) {
-    Card(modifier = Modifier.fillMaxWidth().clickable { onClick() }) {
+    Card(modifier = Modifier.fillMaxWidth()) {
         Column(
             modifier = Modifier.fillMaxWidth().padding(14.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text("Food Logging", style = MaterialTheme.typography.titleMedium)
-                Text("See more ›", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
-            }
+            DashboardSectionHeader("Food Logging", "See all food logging days", onClick)
             Text("Last 30 days", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             val today = LocalDate.now()
             val days = (0 until 30).map { today.minusDays((29 - it).toLong()).toString() }
@@ -215,7 +226,7 @@ private fun FoodStreakCard(loggedDates: Set<String>, onClick: () -> Unit) {
 
 // Optional dashboard card (toggled in More -> Display): current weight + a compact trend line.
 @Composable
-private fun WeightTrendCard(weights: List<WeightEntry>) {
+private fun WeightTrendCard(weights: List<WeightEntry>, onClick: () -> Unit) {
     val sorted = weights.sortedBy { it.date }
     val latest = sorted.lastOrNull()
     val prev = if (sorted.size >= 2) sorted[sorted.size - 2] else null
@@ -224,15 +235,9 @@ private fun WeightTrendCard(weights: List<WeightEntry>) {
             modifier = Modifier.fillMaxWidth().padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text("Weight", style = MaterialTheme.typography.titleMedium)
-                latest?.let {
-                    Text("${oneDecimal(it.weightKg)} kg", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                }
+            DashboardSectionHeader("Weight", "See all weight entries", onClick)
+            latest?.let {
+                Text("${oneDecimal(it.weightKg)} kg", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
             }
             if (sorted.size < 2) {
                 Text(

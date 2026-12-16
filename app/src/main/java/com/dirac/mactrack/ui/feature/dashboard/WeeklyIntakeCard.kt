@@ -14,7 +14,6 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -69,10 +68,7 @@ internal fun WeeklyIntakeCard(days: List<DashboardIntakeDay>, onOpenTrends: () -
             modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("7-day intake average", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
-                TextButton(onClick = onOpenTrends) { Text("See trends") }
-            }
+            DashboardSectionHeader("7-day intake average", "See all intake trends", onOpenTrends)
             if (days.isNotEmpty()) {
                 val scale = remember(days) {
                     days.maxOf { maxOf(it.intake?.calories ?: 0.0, it.goal?.calorieGoal ?: 0.0) }
