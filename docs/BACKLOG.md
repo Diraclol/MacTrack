@@ -24,15 +24,6 @@ Each needs a `Migration(N-1, N)`, a database version bump, and a device build so
 
 ### Follow-ups (no schema)
 
-- [ ] **DEV-1: Revisit bounded manual orchestration.** Paused. The local launcher,
-      provider routing, adapter, preflight, and worker skills have been retired. Direct,
-      supervised development continues through [BACKLOG_WORKFLOW.md](BACKLOG_WORKFLOW.md).
-      The first v0.1.5 trial injected empty scheduler runs and failed completion handling.
-      Preserve the [native candidate patch and reproduction notes](../tools/noodle/patches/README.md)
-      for a future isolated evaluation. The patched CLI was built but never installed or
-      exercised in a live trial. Before adopting an orchestrator, prove one selected execute
-      stage, review before integration, no automatic backlog changes, and safe restart behavior.
-      Re-select the runtime and model during that work; no local provider is configured now.
 - [x] **RESEARCH-2: Other barcode nutrition databases.** Rechecked official provider docs,
       2026-12-16. Keep OFF primary; USDA is the optional candidate if real missing-code coverage
       justifies key/configuration work. Commercial providers have credential/caching tradeoffs.
@@ -81,7 +72,7 @@ scheduled after the public release.
       estimate; a menu photo -> cutting/bulking suggestion. Provider locked to Gemini (free keyless AI
       Studio key, structured JSON output). Slices 1-3 (chat, vision, log-this) already shipped; these
       are further use cases. The key stays in Keystore-encrypted prefs, never embedded.
-- [ ] **AI-3: Real tool / function-calling.** Give the model actual lookups (the CNF asset + Open Food
+- [~] **AI-3: Real tool / function-calling.** Reopened at the user’s request, 2026-12-16. Give the model actual lookups (the CNF asset + Open Food
       Facts) and the user's own context (goals, remaining macros), instead of prompt guidance. Gated on
       structured-output / tool-call support on the endpoint; larger than the current prompt approach.
 - [x] **AI-4: Ingredient list -> recipe/meal.** Verified 2026-12-16. Real Gemini
@@ -105,6 +96,12 @@ scheduled after the public release.
       2026-12-16 placement choice, the existing mark now appears beside Dashboard, More, AI and
       onboarding headings, tinted with the theme accent. Back-button headers stay unchanged.
       Debug build passes; Pixel visual review approved by the user, 2026-12-16. iOS icons remain N/A.
+
+## Retired
+
+- **DEV-1: Local orchestration tooling.** Retired at the user’s request, 2026-12-16.
+  Launcher/provider setup was already removed; remaining tracked candidate patches are removed,
+  and local runtime state is archived under ignored build artifacts. No orchestration work is queued.
 
 ## Parked
 

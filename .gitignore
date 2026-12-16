@@ -15,7 +15,7 @@ local.properties
 google-services.json
 .env
 
-# Noodle runtime state
+# Retired local tooling state and private working artifacts
 /.noodle/
 /.worktrees/
 /.audit/

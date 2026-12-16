@@ -39,12 +39,11 @@ path. Set `ExpectedTests` to the selected class's exact count. The verifier buil
 APKs, runs unit and device tests, checks failed/skipped/count results, and saves evidence
 under that checkout's `build/verification/` directory.
 
-## Paused orchestration research
+## Retired orchestration
 
-DEV-1 records the unfinished manual-gate work. There is no installed project launcher,
-provider configuration, adapter, or worker skill setup. Keep the
-[native patch](../tools/noodle/patches/README.md) as a research artifact. Do not treat its
-successful build as approval for a live dispatch or automatic integration.
+DEV-1 is retired at the user's request. No project launcher, provider routing, worker setup or
+candidate patch is maintained. Use direct development and the standalone verifier above. Old
+runtime state is retained only in ignored build archives; it is not an active configuration.
 
 ## Handoff
 

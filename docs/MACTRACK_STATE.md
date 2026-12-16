@@ -39,10 +39,9 @@ no unique commits; their dirty source was exported before retiring them. Continu
 direct development using [BACKLOG_WORKFLOW.md](BACKLOG_WORKFLOW.md) and the standalone
 `tools/verify-ui.ps1` verifier. No production app source or schema changed in this cleanup.
 
-DEV-1 is paused in the backlog. Its native v0.1.5 manual-gate candidate is preserved in
-[the patch and reproduction notes](../tools/noodle/patches/README.md). Genuine upstream
-UI assets and the full Windows candidate CLI were built, but the candidate remains
-uninstalled and has never had a live trial. No launcher or provider routing is active.
+DEV-1 is retired at the user's request (2026-12-16). Remaining tracked orchestration research
+patches are removed. Local runtime state is archived under ignored build artifacts. No launcher,
+provider routing, worker skill setup or orchestration follow-up remains active.
 
 - **AI-4 (ingredient list -> recipe/meal) is verified.** Two live Gemini 3.5 Flash-Lite
   emulator UI tests pass for recipe/meal preview and confirmed saving. Six offline integration
@@ -73,7 +72,7 @@ including cancellation and separate search/product budgets. Barcode-source resea
 keeps OFF primary and identifies USDA as an optional future candidate; no new provider is integrated.
 The combined checkpoint passes 57 JVM tests and 14 offline emulator tests, with no failures or
 skips; XML evidence is under `build/verification/checkpoint-20261216/results/`.
-Remaining open tracks are paused or planned after release. AI-4 is complete with
+AI-3 is reopened at the user’s request; the other open feature tracks remain planned after release. AI-4 is complete with
 the free Gemini 3.5 Flash-Lite model; Neon can be evaluated when project quota is available. Instrumented Food Log coverage is complete. Scheduled after the public
 release — accounts, roles, a shared food database, and cloud sync on Supabase
 ([SUPABASE_PLAN.md](SUPABASE_PLAN.md)). iOS (Compose Multiplatform) and French localisation are later
