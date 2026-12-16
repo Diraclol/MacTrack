@@ -49,11 +49,6 @@ Each needs a `Migration(N-1, N)`, a database version bump, and a device build so
       the next local day's start. Changing days refreshes the goal. The emulator regression verifies
       that a new goal at midnight applies to its own day and not the preceding day. Query-only fix,
       no schema change. All five Food Log tests and 53 JVM tests pass in the verified UI checkpoint.
-- [ ] **I18N-1: French localisation (fr-CA).** A large, incremental job and a **later feature branch**,
-      after the public release. No i18n infrastructure exists yet (~300-400 hardcoded strings across 24
-      screens). Planned mechanism: a Compose-level locale switch stored in `ThemeRepository` (no new
-      deps, no base-class change), then pull strings into `res/values/` + `res/values-fr/` screen by
-      screen. Food *data* names (CNF, Open Food Facts) stay in their source language.
 
 ### Accounts, roles & AI (needs a backend + product decisions)
 
@@ -109,6 +104,7 @@ before release at the user’s request.
 
 ## Retired
 
+- **I18N-1: French localisation (fr-CA).** Retired at the user’s request, 2026-12-16.
 - **DEV-1: Local orchestration tooling.** Retired at the user’s request, 2026-12-16.
   Launcher/provider setup was already removed; remaining tracked candidate patches are removed,
   and local runtime state is archived under ignored build artifacts. No orchestration work is queued.
