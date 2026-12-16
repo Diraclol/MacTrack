@@ -25,13 +25,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
@@ -55,6 +51,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import com.dirac.mactrack.ui.common.NutrientRing
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -439,16 +436,11 @@ private fun TotalRing(modifier: Modifier, label: String, consumed: Double, goal:
         verticalArrangement = Arrangement.spacedBy(2.dp)
     ) {
         Box(contentAlignment = Alignment.Center, modifier = Modifier.size(58.dp)) {
-            Canvas(modifier = Modifier.fillMaxSize()) {
-                val stroke = 7.dp.toPx()
-                val d = size.minDimension - stroke
-                val topLeft = Offset((size.width - d) / 2f, (size.height - d) / 2f)
-                val arcSize = Size(d, d)
-                drawArc(color = track, startAngle = 0f, sweepAngle = 360f, useCenter = false, topLeft = topLeft, size = arcSize, style = Stroke(width = stroke))
-                if (frac > 0f) {
-                    drawArc(color = ringColor, startAngle = -90f, sweepAngle = 360f * frac, useCenter = false, topLeft = topLeft, size = arcSize, style = Stroke(width = stroke, cap = StrokeCap.Round))
-                }
-            }
+            NutrientRing(
+                fraction = frac, color = ringColor, trackColor = track,
+                strokePx = with(LocalDensity.current) { 7.dp.toPx() },
+                modifier = Modifier.fillMaxSize()
+            )
             Text("${consumed.roundToInt()}", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, maxLines = 1)
         }
         Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)

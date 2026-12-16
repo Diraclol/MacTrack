@@ -1,6 +1,5 @@
 package com.dirac.mactrack.ui.feature.food
 
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -32,6 +31,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import com.dirac.mactrack.ui.common.NutrientRing
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -42,11 +42,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
@@ -381,14 +377,10 @@ private fun NutrientField(value: String, onValueChange: (String) -> Unit, label:
 private fun CalorieRing(cal: Double) {
     val track = MaterialTheme.colorScheme.surfaceVariant
     Box(contentAlignment = Alignment.Center, modifier = Modifier.size(88.dp)) {
-        Canvas(modifier = Modifier.fillMaxSize()) {
-            val stroke = 14f
-            val d = size.minDimension - stroke
-            val tl = Offset((size.width - d) / 2f, (size.height - d) / 2f)
-            val arcSize = Size(d, d)
-            drawArc(color = track, startAngle = 0f, sweepAngle = 360f, useCenter = false, topLeft = tl, size = arcSize, style = Stroke(width = stroke))
-            drawArc(color = CalorieColor, startAngle = -90f, sweepAngle = 360f, useCenter = false, topLeft = tl, size = arcSize, style = Stroke(width = stroke, cap = StrokeCap.Round))
-        }
+        NutrientRing(
+            fraction = 1f, color = CalorieColor, trackColor = track, strokePx = 14f,
+            modifier = Modifier.fillMaxSize()
+        )
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Text("${cal.roundToInt()}", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
             Text("Cal", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)

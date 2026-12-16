@@ -1,6 +1,5 @@
 package com.dirac.mactrack.ui.feature.foodsearch
 
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -43,11 +42,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -59,6 +54,7 @@ import com.dirac.mactrack.ui.theme.CarbColor
 import com.dirac.mactrack.ui.theme.FatColor
 import com.dirac.mactrack.ui.theme.CalorieColor
 import com.dirac.mactrack.ui.common.BackBar
+import com.dirac.mactrack.ui.common.NutrientRing
 import com.dirac.mactrack.ui.common.NumberPad
 import com.dirac.mactrack.ui.common.PadAction
 import java.time.LocalTime
@@ -371,14 +367,10 @@ private fun ShareRing(label: String, pct: Int, grams: Double, color: Color) {
     val track = MaterialTheme.colorScheme.surfaceVariant
     Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp)) {
         Box(contentAlignment = Alignment.Center, modifier = Modifier.size(64.dp)) {
-            Canvas(modifier = Modifier.fillMaxSize()) {
-                val stroke = 14f
-                val dd = size.minDimension - stroke
-                val tl = Offset((size.width - dd) / 2f, (size.height - dd) / 2f)
-                val arcSize = Size(dd, dd)
-                drawArc(color = track, startAngle = 0f, sweepAngle = 360f, useCenter = false, topLeft = tl, size = arcSize, style = Stroke(width = stroke))
-                drawArc(color = color, startAngle = -90f, sweepAngle = 360f * (pct / 100f), useCenter = false, topLeft = tl, size = arcSize, style = Stroke(width = stroke, cap = StrokeCap.Round))
-            }
+            NutrientRing(
+                fraction = pct / 100f, color = color, trackColor = track, strokePx = 14f,
+                modifier = Modifier.fillMaxSize()
+            )
             Text("$pct%", style = MaterialTheme.typography.labelSmall)
         }
         Text("${grams.roundToInt()}", style = MaterialTheme.typography.titleSmall)
