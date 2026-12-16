@@ -5,9 +5,13 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.ViewModelProvider.AndroidViewModelFactory.Companion.APPLICATION_KEY
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
+import androidx.lifecycle.viewModelScope
 import com.dirac.mactrack.MacTrackApplication
 import com.dirac.mactrack.data.repository.ThemeRepository
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
 
 class ThemeViewModel(private val repository: ThemeRepository) : ViewModel() {
     val mode: StateFlow<ThemeMode> = repository.mode
@@ -41,7 +45,12 @@ class ThemeViewModel(private val repository: ThemeRepository) : ViewModel() {
     val aiEnabled: StateFlow<Boolean> = repository.aiEnabled
     fun setAiEnabled(enabled: Boolean) = repository.setAiEnabled(enabled)
 
-    val dashboardWeightGraph: StateFlow<Boolean> = repository.dashboardWeightGraph
+    internal val dashboardLayout = repository.dashboardLayout
+    internal fun setDashboardLayout(layout: DashboardLayout) = repository.setDashboardLayout(layout)
+
+    val dashboardWeightGraph: StateFlow<Boolean> = dashboardLayout
+        .map { DashboardSection.Weight !in it.hidden }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), DashboardSection.Weight !in dashboardLayout.value.hidden)
     fun setDashboardWeightGraph(enabled: Boolean) = repository.setDashboardWeightGraph(enabled)
 
     companion object {
