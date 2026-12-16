@@ -78,6 +78,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import com.dirac.mactrack.ui.common.FoodRowContent
 import com.dirac.mactrack.ui.common.MacroPill
 import com.dirac.mactrack.ui.common.NutrientTile
 import com.dirac.mactrack.ui.common.NutrientTileData
@@ -120,6 +121,7 @@ import com.dirac.mactrack.ui.theme.SodiumColor
 import com.dirac.mactrack.ui.theme.PotassiumColor
 import com.dirac.mactrack.ui.theme.FiberColor
 import com.dirac.mactrack.ui.theme.CaffeineColor
+import com.dirac.mactrack.ui.theme.FoodLayoutSettings
 import com.dirac.mactrack.ui.theme.ThemeViewModel
 import com.dirac.mactrack.ui.theme.FoodLogTotalsMode
 import java.time.LocalDate
@@ -169,6 +171,7 @@ fun TodayScreen(
     val nutrientOrder by themeViewModel.nutrientOrder.collectAsState()
     val favoriteUnits by themeViewModel.favoriteUnits.collectAsState()
     val showEmptyHours by themeViewModel.showEmptyLogHours.collectAsState()
+    val foodLayout by themeViewModel.foodLayout.collectAsState()
     val copiedEntries by viewModel.copiedEntries.collectAsState()
     val batchInProgress by viewModel.batchInProgress.collectAsState()
     var selectedIds by remember(selectedDate) { mutableStateOf<Set<String>?>(null) }
@@ -360,6 +363,7 @@ fun TodayScreen(
                     if (selection != null) {
                         SelectableFoodCard(
                             entry = entry,
+                            foodLayout = foodLayout,
                             isSelected = entry.id in selection,
                             enabled = !batchInProgress,
                             onToggle = {
@@ -368,6 +372,7 @@ fun TodayScreen(
                         )
                     } else FoodCard(
                         entry = entry,
+                        foodLayout = foodLayout,
                         onClick = { editing = entry },
                         onDelete = { viewModel.deleteEntry(entry) },
                         onMove = { targetHour -> viewModel.moveEntryToHour(entry, targetHour) },
@@ -873,6 +878,7 @@ private fun DayCell(
 @Composable
 private fun FoodCard(
     entry: MealEntry,
+    foodLayout: FoodLayoutSettings,
     onClick: () -> Unit,
     onDelete: () -> Unit,
     onMove: (Int) -> Unit,
@@ -970,7 +976,7 @@ private fun FoodCard(
                     if (offsetX.value != 0f) scope.launch { offsetX.animateTo(0f) } else onClick()
                 }
         ) {
-            FoodCardContent(entry)
+            FoodCardContent(entry, foodLayout)
         }
     }
 }
@@ -978,6 +984,7 @@ private fun FoodCard(
 @Composable
 private fun SelectableFoodCard(
     entry: MealEntry,
+    foodLayout: FoodLayoutSettings,
     isSelected: Boolean,
     enabled: Boolean,
     onToggle: () -> Unit
@@ -991,40 +998,24 @@ private fun SelectableFoodCard(
         modifier = Modifier.fillMaxWidth()
             .toggleable(value = isSelected, enabled = enabled, role = Role.Checkbox) { onToggle() }
     ) {
-        FoodCardContent(entry, isSelected)
+        FoodCardContent(entry, foodLayout, isSelected)
     }
 }
 
 @Composable
-private fun FoodCardContent(entry: MealEntry, isSelected: Boolean? = null) {
-    Row(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = Spacing.md, vertical = Spacing.sm),
-        horizontalArrangement = Arrangement.spacedBy(Spacing.medium),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        if (isSelected != null) Checkbox(checked = isSelected, onCheckedChange = null)
-        FoodThumbnail(foodEmoji(entry.foodName))
-        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(Spacing.xxs)) {
-            Text(
-                entry.foodName,
-                style = MaterialTheme.typography.bodyMedium,
-                fontWeight = FontWeight.SemiBold,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis
-            )
-            Text(
-                "${displayQuantity(entry.amount, entry.unitLabel ?: entry.unit)} · ${entry.proteinG.roundToInt()}P ${entry.carbG.roundToInt()}C ${entry.fatG.roundToInt()}F",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        }
-        Column(horizontalAlignment = Alignment.End) {
-            Text(
-                entry.calories.roundToInt().toString(),
-                style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.Bold
-            )
-            Text("cal", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-    }
+private fun FoodCardContent(
+    entry: MealEntry,
+    foodLayout: FoodLayoutSettings,
+    isSelected: Boolean? = null
+) {
+    FoodRowContent(
+        foodName = entry.foodName,
+        quantityLabel = displayQuantity(entry.amount, entry.unitLabel ?: entry.unit),
+        proteinG = entry.proteinG,
+        carbG = entry.carbG,
+        fatG = entry.fatG,
+        calories = entry.calories,
+        layout = foodLayout,
+        isSelected = isSelected
+    )
 }

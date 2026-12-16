@@ -3,7 +3,10 @@ package com.dirac.mactrack.data.repository
 import android.content.Context
 import com.dirac.mactrack.ui.theme.DashboardLayout
 import com.dirac.mactrack.ui.theme.DashboardSection
+import com.dirac.mactrack.ui.theme.FoodDensity
+import com.dirac.mactrack.ui.theme.FoodLayoutSettings
 import com.dirac.mactrack.ui.theme.FoodLogTotalsMode
+import com.dirac.mactrack.ui.theme.FoodTextSize
 import com.dirac.mactrack.ui.theme.StartScreen
 import com.dirac.mactrack.ui.theme.ThemeMode
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -87,6 +90,29 @@ class ThemeRepository(context: Context) {
 
     private val _dashboardLayout = MutableStateFlow(loadDashboardLayout())
     internal val dashboardLayout = _dashboardLayout.asStateFlow()
+
+    private val _foodLayout = MutableStateFlow(loadFoodLayout())
+    val foodLayout: StateFlow<FoodLayoutSettings> = _foodLayout.asStateFlow()
+
+    fun setFoodLayout(settings: FoodLayoutSettings) {
+        prefs.edit()
+            .putString("food_text_size", settings.textSize.name)
+            .putBoolean("food_colored_macros", settings.coloredMacros)
+            .putString("food_density", settings.density.name)
+            .apply()
+        _foodLayout.value = settings
+    }
+
+    private fun loadFoodLayout(): FoodLayoutSettings {
+        val textSize = runCatching {
+            FoodTextSize.valueOf(prefs.getString("food_text_size", FoodTextSize.Regular.name) ?: FoodTextSize.Regular.name)
+        }.getOrDefault(FoodTextSize.Regular)
+        val coloredMacros = prefs.getBoolean("food_colored_macros", true)
+        val density = runCatching {
+            FoodDensity.valueOf(prefs.getString("food_density", FoodDensity.Regular.name) ?: FoodDensity.Regular.name)
+        }.getOrDefault(FoodDensity.Regular)
+        return FoodLayoutSettings(textSize = textSize, coloredMacros = coloredMacros, density = density)
+    }
 
     fun setDashboardWeightGraph(enabled: Boolean) {
         val layout = _dashboardLayout.value
