@@ -151,26 +151,15 @@ fun BuilderEmptyState(message: String, buttonLabel: String, onAdd: () -> Unit) {
     }
 }
 
-// A single colored macro pill, e.g. "P63" on pink or "🔥618" on orange.
-@Composable
-private fun MacroPill(text: String, color: Color) {
-    Box(
-        modifier = Modifier.clip(RoundedCornerShape(50)).background(color).padding(horizontal = 12.dp, vertical = 4.dp),
-        contentAlignment = Alignment.Center
-    ) {
-        Text(text, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold, color = Color(0xFF10130F))
-    }
-}
-
 // The macro summary for the whole meal/recipe (or per serving): protein, carbs, fat, and calories as
 // colored pills.
 @Composable
 fun MacroPills(protein: Double, carb: Double, fat: Double, calories: Double, modifier: Modifier = Modifier) {
     Row(modifier = modifier, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        MacroPill("P${protein.roundToInt()}", ProteinColor)
-        MacroPill("C${carb.roundToInt()}", CarbColor)
-        MacroPill("F${fat.roundToInt()}", FatColor)
-        MacroPill("🔥${calories.roundToInt()}", CalorieColor)
+        MacroPill("P${protein.roundToInt()}", ProteinColor, style = MacroPillStyle.Filled)
+        MacroPill("C${carb.roundToInt()}", CarbColor, style = MacroPillStyle.Filled)
+        MacroPill("F${fat.roundToInt()}", FatColor, style = MacroPillStyle.Filled)
+        MacroPill("🔥${calories.roundToInt()}", CalorieColor, style = MacroPillStyle.Filled)
     }
 }
 

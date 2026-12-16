@@ -66,7 +66,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
+import com.dirac.mactrack.ui.common.MacroPill
+import com.dirac.mactrack.ui.common.NutrientTile
+import com.dirac.mactrack.ui.common.NutrientTileData
+import com.dirac.mactrack.ui.theme.Spacing
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
@@ -169,7 +172,7 @@ fun TodayScreen(
         (ator.maxByOrNull { it.value } ?: headerCenterY.entries.minByOrNull { it.value })?.key
     }
 
-    Column(modifier = modifier.fillMaxSize().padding(16.dp)) {
+    Column(modifier = modifier.fillMaxSize().padding(Spacing.lg)) {
         DayNavigator(
             selected = selectedDate,
             onPrev = { viewModel.shiftDay(-1) },
@@ -181,12 +184,12 @@ fun TodayScreen(
         Surface(
             shape = MaterialTheme.shapes.large,
             color = MaterialTheme.colorScheme.surfaceContainerHigh,
-            modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp)
+            modifier = Modifier.fillMaxWidth().padding(vertical = Spacing.md)
         ) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 14.dp)
+                    .padding(horizontal = Spacing.lg, vertical = Spacing.large)
                     .pointerInput(swipeThresholdPx) {
                         var acc = 0f
                         detectHorizontalDragGestures(
@@ -200,7 +203,7 @@ fun TodayScreen(
                             onDragCancel = { acc = 0f }
                         ) { _, dragAmount -> acc += dragAmount }
                     },
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                horizontalArrangement = Arrangement.spacedBy(Spacing.md),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 if (statMode == 2) {
@@ -218,11 +221,11 @@ fun TodayScreen(
             }
         }
 
-        LazyColumn(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        LazyColumn(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
             item {
                 Row(
                     modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    horizontalArrangement = Arrangement.spacedBy(Spacing.small)
                 ) {
                     listOf("Remaining", "Logged", "Rings").forEachIndexed { mode, label ->
                         TrackerChip(statMode == mode, onClick = { statMode = mode }) { Text(label) }
@@ -266,11 +269,11 @@ fun TodayScreen(
                         Surface(shape = RoundedCornerShape(50), color = MaterialTheme.colorScheme.surfaceVariant) {
                             Text(
                                 hourLabel(hour),
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
+                                modifier = Modifier.padding(horizontal = Spacing.md, vertical = Spacing.xs),
                                 style = MaterialTheme.typography.labelMedium
                             )
                         }
-                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(Spacing.small), verticalAlignment = Alignment.CenterVertically) {
                             MacroPill("${hourP.roundToInt()}P", ProteinColor)
                             MacroPill("${hourC.roundToInt()}C", CarbColor)
                             MacroPill("${hourF.roundToInt()}F", FatColor)
@@ -295,12 +298,12 @@ fun TodayScreen(
             shape = MaterialTheme.shapes.extraLarge,
             color = MaterialTheme.colorScheme.surfaceContainerHigh,
             border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-            modifier = Modifier.fillMaxWidth().padding(top = 8.dp)
+            modifier = Modifier.fillMaxWidth().padding(top = Spacing.sm)
         ) {
             Row(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp),
+                modifier = Modifier.fillMaxWidth().padding(horizontal = Spacing.lg, vertical = Spacing.large),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                horizontalArrangement = Arrangement.spacedBy(Spacing.sm)
             ) {
                 Icon(Icons.Filled.Search, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
                 Text("Search for a food", modifier = Modifier.weight(1f), color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -334,7 +337,7 @@ fun TodayScreen(
             Text(
                 e.foodName,
                 style = MaterialTheme.typography.titleLarge,
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
+                modifier = Modifier.padding(horizontal = Spacing.lg, vertical = Spacing.sm)
             )
             // Live totals: recompute as the amount or unit changes, and show the chosen unit
             // (not grams). unit.per is per one of the selected unit; amount is how many.
@@ -342,13 +345,13 @@ fun TodayScreen(
             val liveAmt = amount.toDoubleOrNull() ?: 0.0
             val live = liveUnit?.let { it.per * liveAmt }
             Row(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+                modifier = Modifier.fillMaxWidth().padding(horizontal = Spacing.lg, vertical = Spacing.xs),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    horizontalArrangement = Arrangement.spacedBy(Spacing.small)
                 ) {
                     MacroPill("${(live?.protein ?: 0.0).roundToInt()}P", ProteinColor)
                     MacroPill("${(live?.carb ?: 0.0).roundToInt()}C", CarbColor)
@@ -384,7 +387,7 @@ fun TodayScreen(
                         viewModel.clearEditDetail()
                     })
                 ),
-                modifier = Modifier.padding(bottom = 24.dp)
+                modifier = Modifier.padding(bottom = Spacing.xl)
             )
         }
     }
@@ -405,7 +408,7 @@ private fun TotalStat(modifier: Modifier, label: String, consumed: Double, goal:
     val scaleMax = if (has) goal * 1.25 else 1.0
     val fillFrac = if (has) (consumed / scaleMax).coerceIn(0.0, 1.0).toFloat() else 0f
     val over = has && consumed > goal
-    Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+    Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(Spacing.xxs)) {
         Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Text(line, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
         BoxWithConstraints(
@@ -437,7 +440,7 @@ private fun TotalRing(modifier: Modifier, label: String, consumed: Double, goal:
     Column(
         modifier = modifier,
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(2.dp)
+        verticalArrangement = Arrangement.spacedBy(Spacing.xxs)
     ) {
         Box(contentAlignment = Alignment.Center, modifier = Modifier.size(58.dp)) {
             NutrientRing(
@@ -451,9 +454,6 @@ private fun TotalRing(modifier: Modifier, label: String, consumed: Double, goal:
     }
 }
 
-private data class NutrientDatum(
-    val key: String, val label: String, val value: String, val fraction: Float, val color: Color
-)
 
 // A row of compact micronutrient cards. Long-press a card and drag it left/right to reorder;
 // the order persists (theme prefs). Each card shows a value + a mini bar vs a soft target.
@@ -468,10 +468,10 @@ private fun NutrientBox(
     onOpenNutrient: (String) -> Unit
 ) {
     val data = mapOf(
-        "sodium" to NutrientDatum("sodium", "Sodium", "${sodiumMg.roundToInt()} mg", (sodiumMg / NutrientTargets.SodiumMg).coerceIn(0.0, 1.0).toFloat(), SodiumColor),
-        "potassium" to NutrientDatum("potassium", "Potassium", "${potassiumMg.roundToInt()} mg", (potassiumMg / NutrientTargets.PotassiumMg).coerceIn(0.0, 1.0).toFloat(), PotassiumColor),
-        "fiber" to NutrientDatum("fiber", "Fiber", "${oneDecimal(fiberG)} g", (fiberG / NutrientTargets.FiberG).coerceIn(0.0, 1.0).toFloat(), FiberColor),
-        "caffeine" to NutrientDatum("caffeine", "Caffeine", "${caffeineMg.roundToInt()} mg", (caffeineMg / NutrientTargets.CaffeineMg).coerceIn(0.0, 1.0).toFloat(), CaffeineColor)
+        "sodium" to NutrientTileData("sodium", "Sodium", "${sodiumMg.roundToInt()} mg", (sodiumMg / NutrientTargets.SodiumMg).coerceIn(0.0, 1.0).toFloat(), SodiumColor),
+        "potassium" to NutrientTileData("potassium", "Potassium", "${potassiumMg.roundToInt()} mg", (potassiumMg / NutrientTargets.PotassiumMg).coerceIn(0.0, 1.0).toFloat(), PotassiumColor),
+        "fiber" to NutrientTileData("fiber", "Fiber", "${oneDecimal(fiberG)} g", (fiberG / NutrientTargets.FiberG).coerceIn(0.0, 1.0).toFloat(), FiberColor),
+        "caffeine" to NutrientTileData("caffeine", "Caffeine", "${caffeineMg.roundToInt()} mg", (caffeineMg / NutrientTargets.CaffeineMg).coerceIn(0.0, 1.0).toFloat(), CaffeineColor)
     )
     // Sanitize the incoming order against known keys, then keep a local working copy for the
     // drag (swaps happen as the dragged card crosses a neighbour); persist on drag end.
@@ -480,7 +480,7 @@ private fun NutrientBox(
     var dragKey by remember { mutableStateOf<String?>(null) }
     var dragDx by remember { mutableStateOf(0f) }
 
-    val spacing = 8.dp
+    val spacing = Spacing.sm
     val density = LocalDensity.current
     BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
         val n = working.size
@@ -515,52 +515,10 @@ private fun NutrientBox(
                             )
                         }
                 ) {
-                    NutrientCard(d, onClick = { onOpenNutrient(d.key) })
+                    NutrientTile(d, onClick = { onOpenNutrient(d.key) })
                 }
             }
         }
-    }
-}
-
-@Composable
-private fun NutrientCard(d: NutrientDatum, onClick: () -> Unit = {}) {
-    Card(modifier = Modifier.fillMaxWidth().clickable { onClick() }) {
-        Column(
-            modifier = Modifier.fillMaxWidth().padding(10.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp)
-        ) {
-            Text(
-                d.label,
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 2
-            )
-            Text(d.value, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, maxLines = 1)
-            LinearProgressIndicator(
-                progress = { d.fraction },
-                color = d.color,
-                trackColor = MaterialTheme.colorScheme.surfaceVariant,
-                modifier = Modifier.fillMaxWidth().height(4.dp).clip(RoundedCornerShape(2.dp))
-            )
-        }
-    }
-}
-
-// A small outlined pill for a macro (or calories, with a flame icon) on the hour header.
-@Composable
-private fun MacroPill(text: String, color: Color, icon: ImageVector? = null) {
-    Row(
-        modifier = Modifier
-            .clip(RoundedCornerShape(50))
-            .border(1.dp, color.copy(alpha = 0.5f), RoundedCornerShape(50))
-            .padding(horizontal = 8.dp, vertical = 2.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(2.dp)
-    ) {
-        if (icon != null) {
-            Icon(icon, contentDescription = null, tint = color, modifier = Modifier.size(12.dp))
-        }
-        Text(text, style = MaterialTheme.typography.labelMedium, color = color)
     }
 }
 
@@ -585,7 +543,7 @@ private fun DayNavigator(
     onToday: () -> Unit
 ) {
     val today = LocalDate.now()
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = onPrev) {
                 Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, contentDescription = "Previous day")
@@ -625,7 +583,7 @@ private fun DayStrip(selected: LocalDate, today: LocalDate, onSelect: (LocalDate
     }
     HorizontalPager(state = pagerState, modifier = Modifier.fillMaxWidth()) { page ->
         val weekSunday = anchorSunday.plusWeeks((page - todayPage).toLong())
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+        Row(horizontalArrangement = Arrangement.spacedBy(Spacing.small), modifier = Modifier.fillMaxWidth()) {
             (0L..6L).forEach { i ->
                 val d = weekSunday.plusDays(i)
                 DayCell(d, d == selected, d == today, Modifier.weight(1f)) { onSelect(d) }
@@ -648,7 +606,7 @@ private fun DayCell(d: LocalDate, isSel: Boolean, isToday: Boolean, modifier: Mo
             .clip(shape)
             .then(skin)
             .clickable { onClick() }
-            .padding(vertical = 8.dp),
+            .padding(vertical = Spacing.sm),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Text(
@@ -704,7 +662,7 @@ private fun FoodCard(
                 IconButton(
                     onClick = onDelete,
                     enabled = offsetX.value <= -revealPx / 2f,
-                    modifier = Modifier.padding(end = 12.dp)
+                    modifier = Modifier.padding(end = Spacing.md)
                 ) {
                     Icon(
                         Icons.Filled.Delete,
@@ -754,12 +712,12 @@ private fun FoodCard(
                 }
         ) {
             Row(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                modifier = Modifier.fillMaxWidth().padding(horizontal = Spacing.md, vertical = Spacing.sm),
+                horizontalArrangement = Arrangement.spacedBy(Spacing.medium),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 FoodThumbnail(foodEmoji(entry.foodName))
-                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(Spacing.xxs)) {
                     Text(
                         entry.foodName,
                         style = MaterialTheme.typography.bodyMedium,
