@@ -24,6 +24,12 @@ Each needs a `Migration(N-1, N)`, a database version bump, and a device build so
 
 ### Follow-ups (no schema)
 
+- [ ] **SEARCH-4: Improve suggested food portions for CNF and Open Food Facts.** Use practical,
+      food-specific household measures and gram amounts from the Canadian Nutrient File.
+      For Open Food Facts, prefer the package's declared serving when it can be interpreted reliably
+      in barcode scans, branded search, and product lookup. Handle missing or inconsistent serving
+      data with a clearly labelled weight-based fallback. Use the same defaults in search, Quick Add
+      from results, and food detail, and keep previously logged portions intact.
 - [x] **RESEARCH-2: Other barcode nutrition databases.** Rechecked official provider docs,
       2026-12-16. Keep OFF primary; USDA is the optional candidate if real missing-code coverage
       justifies key/configuration work. Commercial providers have credential/caching tradeoffs.

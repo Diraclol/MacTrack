@@ -1,5 +1,6 @@
 package com.dirac.mactrack.ui.feature.today
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -7,7 +8,6 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
-import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.layout.Arrangement
@@ -29,15 +29,23 @@ import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.AddPhotoAlternate
+import androidx.compose.material.icons.filled.Checklist
 import androidx.compose.material.icons.filled.LocalFireDepartment
 import androidx.compose.material.icons.filled.QrCodeScanner
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Checkbox
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -49,31 +57,49 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import com.dirac.mactrack.ui.common.NutrientRing
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
+import com.dirac.mactrack.ui.common.FoodRowContent
+import com.dirac.mactrack.ui.common.MacroPill
+import com.dirac.mactrack.ui.common.NutrientTile
+import com.dirac.mactrack.ui.common.NutrientTileData
+import com.dirac.mactrack.ui.theme.Spacing
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -85,6 +111,8 @@ import com.dirac.mactrack.ui.common.NumberPad
 import com.dirac.mactrack.ui.common.FoodThumbnail
 import com.dirac.mactrack.ui.common.TrackerChip
 import com.dirac.mactrack.ui.common.PadAction
+import com.dirac.mactrack.ui.common.PortionPadState
+import com.dirac.mactrack.ui.common.displayPortionAmount
 import com.dirac.mactrack.ui.theme.ProteinColor
 import com.dirac.mactrack.ui.theme.CarbColor
 import com.dirac.mactrack.ui.theme.FatColor
@@ -93,17 +121,18 @@ import com.dirac.mactrack.ui.theme.SodiumColor
 import com.dirac.mactrack.ui.theme.PotassiumColor
 import com.dirac.mactrack.ui.theme.FiberColor
 import com.dirac.mactrack.ui.theme.CaffeineColor
+import com.dirac.mactrack.ui.theme.FoodLayoutSettings
 import com.dirac.mactrack.ui.theme.ThemeViewModel
+import com.dirac.mactrack.ui.theme.FoodLogTotalsMode
 import java.time.LocalDate
+import java.time.format.DateTimeFormatter
 import java.time.format.TextStyle
 import java.util.Locale
 import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.Flow
 import com.dirac.mactrack.ui.common.NutrientTargets
 import com.dirac.mactrack.ui.common.oneDecimal
-
-private fun servings(amount: Double): String =
-    if (amount % 1.0 == 0.0) amount.toInt().toString() else amount.toString()
 
 // How a logged portion reads. If the unit label leads with a number (e.g. "15ml", "1 slice"),
 // multiply that number by the amount and keep the rest: 2 x "15ml" -> "30ml", 2 x "1 slice" ->
@@ -111,23 +140,27 @@ private fun servings(amount: Double): String =
 private fun displayQuantity(amount: Double, label: String): String {
     val m = Regex("""^(\d+(?:\.\d+)?)(.*)$""").find(label.trim())
     val base = m?.groupValues?.get(1)?.toDoubleOrNull()
-    return if (m != null && base != null) servings(base * amount) + m.groupValues[2]
-    else "${servings(amount)} $label"
+    return if (m != null && base != null) displayPortionAmount(base * amount) + m.groupValues[2]
+    else "${displayPortionAmount(amount)} $label"
 }
 
-private fun hourLabel(hour: Int): String {
+internal fun hourLabel(hour: Int): String {
     val h12 = if (hour % 12 == 0) 12 else hour % 12
     val ampm = if (hour < 12) "AM" else "PM"
     return "$h12 $ampm"
 }
 
+private enum class BatchAction(val label: String) { Move("Move"), Paste("Paste"), Remove("Remove") }
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun TodayScreen(
     onOpenSearch: () -> Unit,
+    onOpenSearchAtHour: (Int) -> Unit,
     onOpenEntry: (String) -> Unit,
     onOpenNutrient: (String) -> Unit = {},
     onScanBarcode: () -> Unit = {},
+    onOpenAiPhoto: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val viewModel: MealLogViewModel = viewModel(factory = MealLogViewModel.Factory)
@@ -137,37 +170,67 @@ fun TodayScreen(
     val selectedDate by viewModel.selectedDate.collectAsState()
     val nutrientOrder by themeViewModel.nutrientOrder.collectAsState()
     val favoriteUnits by themeViewModel.favoriteUnits.collectAsState()
+    val showEmptyHours by themeViewModel.showEmptyLogHours.collectAsState()
+    val foodLayout by themeViewModel.foodLayout.collectAsState()
+    val copiedEntries by viewModel.copiedEntries.collectAsState()
+    val batchInProgress by viewModel.batchInProgress.collectAsState()
+    var selectedIds by remember(selectedDate) { mutableStateOf<Set<String>?>(null) }
+    val selection = selectedIds
+    val selectedEntries = entries.filter { it.id in selection.orEmpty() && it.date == selectedDate.toString() }
+    var batchAction by remember { mutableStateOf<BatchAction?>(null) }
+    var batchFailed by remember { mutableStateOf(false) }
 
-    val totalCal = entries.sumOf { it.calories }
-    val totalP = entries.sumOf { it.proteinG }
-    val totalF = entries.sumOf { it.fatG }
-    val totalC = entries.sumOf { it.carbG }
-    val totalSodium = entries.sumOf { it.sodiumMg }
-    val totalPotassium = entries.sumOf { it.potassiumMg }
-    val totalFiber = entries.sumOf { it.fiberG }
-    val totalCaffeine = entries.sumOf { it.caffeineMg }
+    fun finishBatch(success: Boolean) {
+        if (success) selectedIds = null else batchFailed = true
+    }
 
-    val byHour = entries.groupBy { it.timeMinutes / 60 }.toSortedMap()
+    BackHandler(enabled = selection != null && batchAction == null) {
+        if (!batchInProgress) selectedIds = null
+    }
+
+    val totalCal = remember(entries) { entries.sumOf { it.calories } }
+    val totalP = remember(entries) { entries.sumOf { it.proteinG } }
+    val totalF = remember(entries) { entries.sumOf { it.fatG } }
+    val totalC = remember(entries) { entries.sumOf { it.carbG } }
+    val totalSodium = remember(entries) { entries.sumOf { it.sodiumMg } }
+    val totalPotassium = remember(entries) { entries.sumOf { it.potassiumMg } }
+    val totalFiber = remember(entries) { entries.sumOf { it.fiberG } }
+    val totalCaffeine = remember(entries) { entries.sumOf { it.caffeineMg } }
+
+    val byHour = remember(entries) { entries.groupBy { it.timeMinutes / 60 }.toSortedMap() }
+    val visibleHours = remember(byHour, showEmptyHours) {
+        if (showEmptyHours) (0..23).toSet() else byHour.keys
+    }
 
     var editing by remember { mutableStateOf<MealEntry?>(null) }
-    // Totals view, cycled by swiping the row: 0 = "remaining", 1 = "eaten / goal", 2 = rings.
-    var statMode by rememberSaveable { mutableStateOf(0) }
+    val totalsPager = rememberPagerState(initialPage = themeViewModel.foodLogTotalsMode.value.ordinal) {
+        FoodLogTotalsMode.entries.size
+    }
+    val totalsScope = rememberCoroutineScope()
+    LaunchedEffect(totalsPager, themeViewModel) {
+        snapshotFlow { totalsPager.settledPage }.collect { page ->
+            themeViewModel.setFoodLogTotalsMode(FoodLogTotalsMode.entries[page])
+        }
+    }
     var showNutrients by rememberSaveable { mutableStateOf(false) }
 
     // Root-space vertical center of each hour header, so a long-press-dragged food row can resolve
     // which hour block it was dropped into (see FoodCard's drag). Keyed by hour.
     val headerCenterY = remember { mutableStateMapOf<Int, Float>() }
+    LaunchedEffect(visibleHours) {
+        headerCenterY.keys.toList().filter { it !in visibleHours }.forEach { headerCenterY.remove(it) }
+    }
     // Given a dragged row's center Y (root coords), the hour block it falls in: the block whose header
     // sits just above it; above every header falls to the earliest block.
     val resolveHourAt: (Float) -> Int? = resolve@{ y ->
-        if (headerCenterY.isEmpty()) return@resolve null
-        val ator = headerCenterY.entries.filter { it.value <= y }
-        (ator.maxByOrNull { it.value } ?: headerCenterY.entries.minByOrNull { it.value })?.key
+        val headers = headerCenterY.entries.filter { it.key in visibleHours }
+        (headers.filter { it.value <= y }.maxByOrNull { it.value } ?: headers.minByOrNull { it.value })?.key
     }
 
-    Column(modifier = modifier.fillMaxSize().padding(16.dp)) {
+    Column(modifier = modifier.fillMaxSize().padding(Spacing.lg)) {
         DayNavigator(
             selected = selectedDate,
+            weekProgress = viewModel::weekCalorieProgress,
             onPrev = { viewModel.shiftDay(-1) },
             onNext = { viewModel.shiftDay(1) },
             onSelect = { viewModel.selectDate(it) },
@@ -177,53 +240,63 @@ fun TodayScreen(
         Surface(
             shape = MaterialTheme.shapes.large,
             color = MaterialTheme.colorScheme.surfaceContainerHigh,
-            modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp)
+            modifier = Modifier.fillMaxWidth().padding(vertical = Spacing.md)
         ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 14.dp)
-                    .pointerInput(Unit) {
-                        var acc = 0f
-                        detectHorizontalDragGestures(
-                            onDragEnd = {
-                                // Swipe left = next view, right = previous; wrap around 3 modes.
-                                if (kotlin.math.abs(acc) > 40f) {
-                                    statMode = if (acc < 0f) (statMode + 1) % 3 else (statMode + 2) % 3
-                                }
-                                acc = 0f
-                            },
-                            onDragCancel = { acc = 0f }
-                        ) { _, dragAmount -> acc += dragAmount }
-                    },
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                if (statMode == 2) {
-                    TotalRing(Modifier.weight(1f), "Cal", totalCal, goal?.calorieGoal ?: 0.0, CalorieColor)
-                    TotalRing(Modifier.weight(1f), "P", totalP, goal?.proteinGoalG ?: 0.0, ProteinColor)
-                    TotalRing(Modifier.weight(1f), "C", totalC, goal?.carbGoalG ?: 0.0, CarbColor)
-                    TotalRing(Modifier.weight(1f), "F", totalF, goal?.fatGoalG ?: 0.0, FatColor)
-                } else {
-                    val totalMode = statMode == 1
-                    TotalStat(Modifier.weight(1f), "Cal", totalCal, goal?.calorieGoal ?: 0.0, CalorieColor, totalMode)
-                    TotalStat(Modifier.weight(1f), "P", totalP, goal?.proteinGoalG ?: 0.0, ProteinColor, totalMode)
-                    TotalStat(Modifier.weight(1f), "C", totalC, goal?.carbGoalG ?: 0.0, CarbColor, totalMode)
-                    TotalStat(Modifier.weight(1f), "F", totalF, goal?.fatGoalG ?: 0.0, FatColor, totalMode)
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                HorizontalPager(
+                    state = totalsPager,
+                    modifier = Modifier.fillMaxWidth().testTag("foodLogTotalsPager")
+                ) { page ->
+                    val mode = FoodLogTotalsMode.entries[page]
+                    Row(
+                        modifier = Modifier.fillMaxWidth()
+                            .padding(horizontal = Spacing.lg, vertical = Spacing.large),
+                        horizontalArrangement = Arrangement.spacedBy(Spacing.md),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        if (mode == FoodLogTotalsMode.Rings) {
+                            TotalRing(Modifier.weight(1f), "Cal", totalCal, goal?.calorieGoal ?: 0.0, CalorieColor)
+                            TotalRing(Modifier.weight(1f), "P", totalP, goal?.proteinGoalG ?: 0.0, ProteinColor)
+                            TotalRing(Modifier.weight(1f), "C", totalC, goal?.carbGoalG ?: 0.0, CarbColor)
+                            TotalRing(Modifier.weight(1f), "F", totalF, goal?.fatGoalG ?: 0.0, FatColor)
+                        } else {
+                            val totalMode = mode == FoodLogTotalsMode.Logged
+                            TotalStat(Modifier.weight(1f), "Cal", totalCal, goal?.calorieGoal ?: 0.0, CalorieColor, totalMode)
+                            TotalStat(Modifier.weight(1f), "P", totalP, goal?.proteinGoalG ?: 0.0, ProteinColor, totalMode)
+                            TotalStat(Modifier.weight(1f), "C", totalC, goal?.carbGoalG ?: 0.0, CarbColor, totalMode)
+                            TotalStat(Modifier.weight(1f), "F", totalF, goal?.fatGoalG ?: 0.0, FatColor, totalMode)
+                        }
+                    }
+                }
+                Row(
+                    modifier = Modifier.padding(bottom = Spacing.sm),
+                    horizontalArrangement = Arrangement.spacedBy(Spacing.small)
+                ) {
+                    repeat(FoodLogTotalsMode.entries.size) { page ->
+                        val color = if (page == totalsPager.currentPage) MaterialTheme.colorScheme.primary
+                            else MaterialTheme.colorScheme.outline
+                        Box(Modifier.size(6.dp).background(color, CircleShape))
+                    }
                 }
             }
         }
 
-        LazyColumn(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        LazyColumn(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
             item {
                 Row(
                     modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    horizontalArrangement = Arrangement.spacedBy(Spacing.small)
                 ) {
-                    listOf("Remaining", "Logged", "Rings").forEachIndexed { mode, label ->
-                        TrackerChip(statMode == mode, onClick = { statMode = mode }) { Text(label) }
+                    FoodLogTotalsMode.entries.forEach { mode ->
+                        TrackerChip(
+                            selected = totalsPager.currentPage == mode.ordinal,
+                            onClick = { totalsScope.launch { totalsPager.animateScrollToPage(mode.ordinal) } }
+                        ) { Text(mode.label) }
                     }
                     TrackerChip(showNutrients, onClick = { showNutrients = !showNutrients }) { Text("Nutrients") }
+                    TrackerChip(showEmptyHours, onClick = { themeViewModel.setShowEmptyLogHours(!showEmptyHours) }) {
+                        Text("Show empty hours")
+                    }
                 }
             }
             if (showNutrients) item {
@@ -246,12 +319,13 @@ fun TodayScreen(
                     )
                 }
             }
-            byHour.forEach { (hour, hourEntries) ->
+            visibleHours.forEach { hour ->
+                val hourEntries = byHour[hour].orEmpty()
                 val hourCal = hourEntries.sumOf { it.calories }
                 val hourP = hourEntries.sumOf { it.proteinG }
                 val hourC = hourEntries.sumOf { it.carbG }
                 val hourF = hourEntries.sumOf { it.fatG }
-                item {
+                item(key = "hour-$hour") {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -262,49 +336,122 @@ fun TodayScreen(
                         Surface(shape = RoundedCornerShape(50), color = MaterialTheme.colorScheme.surfaceVariant) {
                             Text(
                                 hourLabel(hour),
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
+                                modifier = Modifier.padding(horizontal = Spacing.md, vertical = Spacing.xs),
                                 style = MaterialTheme.typography.labelMedium
                             )
                         }
-                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                            MacroPill("${hourP.roundToInt()}P", ProteinColor)
-                            MacroPill("${hourC.roundToInt()}C", CarbColor)
-                            MacroPill("${hourF.roundToInt()}F", FatColor)
-                            MacroPill("${hourCal.roundToInt()}", CalorieColor, Icons.Filled.LocalFireDepartment)
+                        Box(Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) {
+                            if (hourEntries.isNotEmpty()) {
+                                Row(
+                                    modifier = Modifier.horizontalScroll(rememberScrollState()),
+                                    horizontalArrangement = Arrangement.spacedBy(Spacing.small),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    MacroPill("${hourP.roundToInt()}P", ProteinColor)
+                                    MacroPill("${hourC.roundToInt()}C", CarbColor)
+                                    MacroPill("${hourF.roundToInt()}F", FatColor)
+                                    MacroPill("${hourCal.roundToInt()}", CalorieColor, Icons.Filled.LocalFireDepartment)
+                                }
+                            }
+                        }
+                        IconButton(onClick = { onOpenSearchAtHour(hour) }, enabled = selection == null && !batchInProgress) {
+                            Icon(Icons.Filled.Add, contentDescription = "Add food at ${hourLabel(hour)}")
                         }
                     }
                 }
                 items(items = hourEntries, key = { it.id }) { entry ->
-                    FoodCard(
+                    if (selection != null) {
+                        SelectableFoodCard(
+                            entry = entry,
+                            foodLayout = foodLayout,
+                            isSelected = entry.id in selection,
+                            enabled = !batchInProgress,
+                            onToggle = {
+                                selectedIds = if (entry.id in selection) selection - entry.id else selection + entry.id
+                            }
+                        )
+                    } else FoodCard(
                         entry = entry,
+                        foodLayout = foodLayout,
                         onClick = { editing = entry },
                         onDelete = { viewModel.deleteEntry(entry) },
                         onMove = { targetHour -> viewModel.moveEntryToHour(entry, targetHour) },
+                        otherHours = visibleHours - hour,
                         resolveHourAt = resolveHourAt
                     )
                 }
             }
         }
 
-        Surface(
-            onClick = onOpenSearch,
-            shape = MaterialTheme.shapes.extraLarge,
-            color = MaterialTheme.colorScheme.surfaceContainerHigh,
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-            modifier = Modifier.fillMaxWidth().padding(top = 8.dp)
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                Icon(Icons.Filled.Search, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                Text("Search for a food", modifier = Modifier.weight(1f), color = MaterialTheme.colorScheme.onSurfaceVariant)
-                IconButton(onClick = onScanBarcode) {
-                    Icon(Icons.Filled.QrCodeScanner, contentDescription = "Scan a barcode", tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        if (selection != null) {
+            FoodLogSelectionBar(
+                count = selectedEntries.size,
+                busy = batchInProgress,
+                onCopy = {
+                    viewModel.copyEntries(selectedEntries)
+                    selectedIds = null
+                },
+                onMove = { batchAction = BatchAction.Move },
+                onRemove = { batchAction = BatchAction.Remove },
+                onCancel = { selectedIds = null }
+            )
+        } else {
+            if (copiedEntries.isNotEmpty()) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text("${copiedEntries.size} copied", modifier = Modifier.weight(1f))
+                    TextButton(onClick = { batchAction = BatchAction.Paste }, enabled = !batchInProgress) {
+                        Text("Paste")
+                    }
+                    TextButton(onClick = { viewModel.copyEntries(emptyList()) }, enabled = !batchInProgress) {
+                        Text("Clear")
+                    }
                 }
-}
+            }
+            FoodLogSearchDock(
+                onOpenSearch = onOpenSearch,
+                onScanBarcode = onScanBarcode,
+                onOpenAiPhoto = onOpenAiPhoto,
+                canSelect = entries.isNotEmpty() && !batchInProgress,
+                onSelect = { selectedIds = emptySet() }
+            )
         }
+    }
+
+    val action = batchAction
+    if (action == BatchAction.Remove) {
+        AlertDialog(
+            onDismissRequest = { batchAction = null },
+            title = { Text("Remove selected entries?") },
+            text = { Text("${selectedEntries.size} selected entries will be removed from the log.") },
+            confirmButton = {
+                TextButton(enabled = selectedEntries.isNotEmpty(), onClick = {
+                    batchAction = null
+                    viewModel.removeEntries(selectedEntries, ::finishBatch)
+                }) { Text("Remove") }
+            },
+            dismissButton = { TextButton(onClick = { batchAction = null }) { Text("Cancel") } }
+        )
+    } else if (action != null) {
+        FoodLogDestinationDialog(
+            action = action.label,
+            initialDate = selectedDate,
+            onDismiss = { batchAction = null },
+            onConfirm = { date, hour ->
+                batchAction = null
+                if (action == BatchAction.Paste) viewModel.pasteEntries(date, hour, ::finishBatch)
+                else viewModel.moveEntries(selectedEntries, date, hour, ::finishBatch)
+            }
+        )
+    }
+    if (batchFailed) {
+        AlertDialog(
+            onDismissRequest = { batchFailed = false },
+            title = { Text("Couldn’t update the food log") },
+            confirmButton = { TextButton(onClick = { batchFailed = false }) { Text("OK") } }
+        )
     }
 
     val e = editing
@@ -317,11 +464,8 @@ fun TodayScreen(
         // Pinned serving units first (favourites feature). The snapshot has no gram basis, so it is
         // unchanged until the full detail loads and real portions arrive.
         val detail = remember(baseDetail, favoriteUnits) { baseDetail.withFavoriteUnits(favoriteUnits) }
-        var amount by remember(e) { mutableStateOf(servings(e.amount)) }
+        val pad = remember(e) { PortionPadState(e.amount) }
         var selectedUnit by remember(e) { mutableStateOf(e.unitLabel ?: e.unit) }
-        // First key press replaces the prefilled amount instead of appending (matches the
-        // food detail screen's pad).
-        var amountFresh by remember(e) { mutableStateOf(true) }
         LaunchedEffect(e) { viewModel.loadEditDetail(e) }
         ModalBottomSheet(
             onDismissRequest = { editing = null; viewModel.clearEditDetail() },
@@ -330,21 +474,21 @@ fun TodayScreen(
             Text(
                 e.foodName,
                 style = MaterialTheme.typography.titleLarge,
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
+                modifier = Modifier.padding(horizontal = Spacing.lg, vertical = Spacing.sm)
             )
             // Live totals: recompute as the amount or unit changes, and show the chosen unit
             // (not grams). unit.per is per one of the selected unit; amount is how many.
             val liveUnit = detail.units.find { it.label == selectedUnit } ?: detail.units.firstOrNull()
-            val liveAmt = amount.toDoubleOrNull() ?: 0.0
-            val live = liveUnit?.let { it.per * liveAmt }
+            val liveAmt = liveUnit?.let(pad::amountFor)
+            val live = if (liveUnit != null && liveAmt != null) liveUnit.per * liveAmt else null
             Row(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+                modifier = Modifier.fillMaxWidth().padding(horizontal = Spacing.lg, vertical = Spacing.xs),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    horizontalArrangement = Arrangement.spacedBy(Spacing.small)
                 ) {
                     MacroPill("${(live?.protein ?: 0.0).roundToInt()}P", ProteinColor)
                     MacroPill("${(live?.carb ?: 0.0).roundToInt()}C", CarbColor)
@@ -357,12 +501,12 @@ fun TodayScreen(
                 )
             }
             NumberPad(
-                value = amount,
-                onValueChange = { new ->
-                    amount = new
-                    amountFresh = false
-                },
-                replaceOnInput = amountFresh,
+                value = pad.value,
+                onValueChange = pad::changeValue,
+                replaceOnInput = pad.replaceOnInput,
+                entryMode = pad.mode,
+                onEntryModeSelect = pad::selectMode,
+                servingPreview = liveUnit?.let(pad::servingPreview),
                 units = detail.units.map { it.label },
                 selectedUnit = selectedUnit,
                 onUnitSelect = { selectedUnit = it },
@@ -372,16 +516,57 @@ fun TodayScreen(
                         viewModel.clearEditDetail()
                         onOpenEntry(e.id)
                     }),
-                    PadAction("Done", primary = true, onClick = {
-                        val amt = amount.toDoubleOrNull() ?: 0.0
-                        val unit = detail.units.find { it.label == selectedUnit } ?: detail.units.firstOrNull()
-                        if (amt > 0.0 && unit != null) viewModel.updateEntry(e, amt, unit)
+                    PadAction("Done", primary = true, enabled = liveAmt != null, onClick = {
+                        if (liveAmt != null) viewModel.updateEntry(e, liveAmt, liveUnit, pad.keepExactQuantity)
                         editing = null
                         viewModel.clearEditDetail()
                     })
                 ),
-                modifier = Modifier.padding(bottom = 24.dp)
+                modifier = Modifier.padding(bottom = Spacing.xl)
             )
+        }
+    }
+}
+
+@Composable
+private fun FoodLogSearchDock(
+    onOpenSearch: () -> Unit,
+    onScanBarcode: () -> Unit,
+    onOpenAiPhoto: (() -> Unit)?,
+    canSelect: Boolean,
+    onSelect: () -> Unit
+) {
+    Surface(
+        onClick = onOpenSearch,
+        shape = MaterialTheme.shapes.extraLarge,
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        modifier = Modifier.fillMaxWidth().padding(top = Spacing.sm)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = Spacing.lg, vertical = Spacing.large),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(Spacing.sm)
+        ) {
+            Icon(Icons.Filled.Search, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(
+                "Search for a food",
+                modifier = Modifier.weight(1f),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            IconButton(onClick = onSelect, enabled = canSelect) {
+                Icon(Icons.Filled.Checklist, contentDescription = "Select entries")
+            }
+            if (onOpenAiPhoto != null) {
+                IconButton(onClick = onOpenAiPhoto) {
+                    Icon(Icons.Filled.AddPhotoAlternate, contentDescription = "Choose food photo for AI")
+                }
+            }
+            IconButton(onClick = onScanBarcode) {
+                Icon(Icons.Filled.QrCodeScanner, contentDescription = "Scan a barcode", tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
         }
     }
 }
@@ -397,11 +582,11 @@ private fun TotalStat(modifier: Modifier, label: String, consumed: Double, goal:
         else -> "$left left"
     }
     // Bar scaled so the goal sits at 80% of the width; a perpendicular tick marks the goal, and the
-    // fill runs past it (turning red) once you're over.
+    // fill runs past it with a neutral colour once you're over.
     val scaleMax = if (has) goal * 1.25 else 1.0
     val fillFrac = if (has) (consumed / scaleMax).coerceIn(0.0, 1.0).toFloat() else 0f
     val over = has && consumed > goal
-    Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+    Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(Spacing.xxs)) {
         Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Text(line, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
         BoxWithConstraints(
@@ -409,7 +594,7 @@ private fun TotalStat(modifier: Modifier, label: String, consumed: Double, goal:
         ) {
             Box(
                 modifier = Modifier.fillMaxWidth(fillFrac).fillMaxHeight().clip(RoundedCornerShape(3.dp))
-                    .background(if (over) MaterialTheme.colorScheme.error else color)
+                    .background(if (over) com.dirac.mactrack.ui.theme.OverGoalColor else color)
             )
             if (has) {
                 Box(
@@ -422,18 +607,18 @@ private fun TotalStat(modifier: Modifier, label: String, consumed: Double, goal:
 }
 
 // The rings view of the totals (cycled to by swiping the totals row): one circular progress ring per
-// macro toward its goal, over-goal turning red, with the consumed value in the center.
+// macro toward its goal, using a neutral over-goal colour, with the consumed value in the center.
 @Composable
 private fun TotalRing(modifier: Modifier, label: String, consumed: Double, goal: Double, color: Color) {
     val has = goal > 0.0
     val frac = if (has) (consumed / goal).coerceIn(0.0, 1.0).toFloat() else 0f
     val over = has && consumed > goal
     val track = MaterialTheme.colorScheme.surfaceVariant
-    val ringColor = if (over) MaterialTheme.colorScheme.error else color
+    val ringColor = if (over) com.dirac.mactrack.ui.theme.OverGoalColor else color
     Column(
         modifier = modifier,
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(2.dp)
+        verticalArrangement = Arrangement.spacedBy(Spacing.xxs)
     ) {
         Box(contentAlignment = Alignment.Center, modifier = Modifier.size(58.dp)) {
             NutrientRing(
@@ -447,9 +632,6 @@ private fun TotalRing(modifier: Modifier, label: String, consumed: Double, goal:
     }
 }
 
-private data class NutrientDatum(
-    val key: String, val label: String, val value: String, val fraction: Float, val color: Color
-)
 
 // A row of compact micronutrient cards. Long-press a card and drag it left/right to reorder;
 // the order persists (theme prefs). Each card shows a value + a mini bar vs a soft target.
@@ -464,10 +646,10 @@ private fun NutrientBox(
     onOpenNutrient: (String) -> Unit
 ) {
     val data = mapOf(
-        "sodium" to NutrientDatum("sodium", "Sodium", "${sodiumMg.roundToInt()} mg", (sodiumMg / NutrientTargets.SodiumMg).coerceIn(0.0, 1.0).toFloat(), SodiumColor),
-        "potassium" to NutrientDatum("potassium", "Potassium", "${potassiumMg.roundToInt()} mg", (potassiumMg / NutrientTargets.PotassiumMg).coerceIn(0.0, 1.0).toFloat(), PotassiumColor),
-        "fiber" to NutrientDatum("fiber", "Fiber", "${oneDecimal(fiberG)} g", (fiberG / NutrientTargets.FiberG).coerceIn(0.0, 1.0).toFloat(), FiberColor),
-        "caffeine" to NutrientDatum("caffeine", "Caffeine", "${caffeineMg.roundToInt()} mg", (caffeineMg / NutrientTargets.CaffeineMg).coerceIn(0.0, 1.0).toFloat(), CaffeineColor)
+        "sodium" to NutrientTileData("sodium", "Sodium", "${sodiumMg.roundToInt()} mg", (sodiumMg / NutrientTargets.SodiumMg).coerceIn(0.0, 1.0).toFloat(), SodiumColor),
+        "potassium" to NutrientTileData("potassium", "Potassium", "${potassiumMg.roundToInt()} mg", (potassiumMg / NutrientTargets.PotassiumMg).coerceIn(0.0, 1.0).toFloat(), PotassiumColor),
+        "fiber" to NutrientTileData("fiber", "Fiber", "${oneDecimal(fiberG)} g", (fiberG / NutrientTargets.FiberG).coerceIn(0.0, 1.0).toFloat(), FiberColor),
+        "caffeine" to NutrientTileData("caffeine", "Caffeine", "${caffeineMg.roundToInt()} mg", (caffeineMg / NutrientTargets.CaffeineMg).coerceIn(0.0, 1.0).toFloat(), CaffeineColor)
     )
     // Sanitize the incoming order against known keys, then keep a local working copy for the
     // drag (swaps happen as the dragged card crosses a neighbour); persist on drag end.
@@ -476,87 +658,72 @@ private fun NutrientBox(
     var dragKey by remember { mutableStateOf<String?>(null) }
     var dragDx by remember { mutableStateOf(0f) }
 
-    val spacing = 8.dp
+    val spacing = Spacing.sm
     val density = LocalDensity.current
+    val leftStep = if (LocalLayoutDirection.current == LayoutDirection.Ltr) -1 else 1
+
+    fun reorderTile(tileKey: String, step: Int): Boolean {
+        val index = working.indexOf(tileKey)
+        val target = index + step
+        if (dragKey != null || index < 0 || target !in working.indices) return false
+        working = working.toMutableList().apply { add(target, removeAt(index)) }
+        onReorder(working)
+        return true
+    }
+
     BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
         val n = working.size
         // Center-to-center distance between adjacent equal-width cards.
         val stepPx = with(density) { ((maxWidth - spacing * (n - 1)) / n + spacing).toPx() }
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(spacing)) {
-            working.forEach { key ->
-                val d = data[key] ?: return@forEach
-                val dragging = key == dragKey
-                Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .zIndex(if (dragging) 1f else 0f)
-                        .offset { IntOffset(if (dragging) dragDx.roundToInt() else 0, 0) }
-                        .pointerInput(key) {
-                            detectDragGesturesAfterLongPress(
-                                onDragStart = { dragKey = key; dragDx = 0f },
-                                onDragEnd = { dragKey = null; dragDx = 0f; onReorder(working) },
-                                onDragCancel = { dragKey = null; dragDx = 0f },
-                                onDrag = { change, amount ->
-                                    change.consume()
-                                    dragDx += amount.x
-                                    val idx = working.indexOf(key)
-                                    if (dragDx > stepPx / 2f && idx < working.size - 1) {
-                                        working = working.toMutableList().also { it.add(idx + 1, it.removeAt(idx)) }
-                                        dragDx -= stepPx
-                                    } else if (dragDx < -stepPx / 2f && idx > 0) {
-                                        working = working.toMutableList().also { it.add(idx - 1, it.removeAt(idx)) }
-                                        dragDx += stepPx
+            working.forEach { tileKey ->
+                val d = data[tileKey] ?: return@forEach
+                key(tileKey) {
+                    val dragging = tileKey == dragKey
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .zIndex(if (dragging) 1f else 0f)
+                            .offset { IntOffset(if (dragging) dragDx.roundToInt() else 0, 0) }
+                            .pointerInput(tileKey) {
+                                detectDragGesturesAfterLongPress(
+                                    onDragStart = { dragKey = tileKey; dragDx = 0f },
+                                    onDragEnd = { dragKey = null; dragDx = 0f; onReorder(working) },
+                                    onDragCancel = { dragKey = null; dragDx = 0f },
+                                    onDrag = { change, amount ->
+                                        change.consume()
+                                        dragDx += amount.x
+                                        val idx = working.indexOf(tileKey)
+                                        if (dragDx > stepPx / 2f && idx < working.size - 1) {
+                                            working = working.toMutableList().also { it.add(idx + 1, it.removeAt(idx)) }
+                                            dragDx -= stepPx
+                                        } else if (dragDx < -stepPx / 2f && idx > 0) {
+                                            working = working.toMutableList().also { it.add(idx - 1, it.removeAt(idx)) }
+                                            dragDx += stepPx
+                                        }
+                                    }
+                                )
+                            }
+                    ) {
+                        val index = working.indexOf(d.key)
+                        NutrientTile(
+                            d,
+                            modifier = Modifier.semantics {
+                                customActions = buildList {
+                                    if (index + leftStep in working.indices) {
+                                        add(CustomAccessibilityAction("Move left") { reorderTile(d.key, leftStep) })
+                                    }
+                                    if (index - leftStep in working.indices) {
+                                        add(CustomAccessibilityAction("Move right") { reorderTile(d.key, -leftStep) })
                                     }
                                 }
-                            )
-                        }
-                ) {
-                    NutrientCard(d, onClick = { onOpenNutrient(d.key) })
+                            },
+                            onClick = { onOpenNutrient(d.key) }
+                        )
+                    }
                 }
             }
         }
-    }
-}
-
-@Composable
-private fun NutrientCard(d: NutrientDatum, onClick: () -> Unit = {}) {
-    Card(modifier = Modifier.fillMaxWidth().clickable { onClick() }) {
-        Column(
-            modifier = Modifier.fillMaxWidth().padding(10.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp)
-        ) {
-            Text(
-                d.label,
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 2
-            )
-            Text(d.value, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, maxLines = 1)
-            LinearProgressIndicator(
-                progress = { d.fraction },
-                color = d.color,
-                trackColor = MaterialTheme.colorScheme.surfaceVariant,
-                modifier = Modifier.fillMaxWidth().height(4.dp).clip(RoundedCornerShape(2.dp))
-            )
-        }
-    }
-}
-
-// A small outlined pill for a macro (or calories, with a flame icon) on the hour header.
-@Composable
-private fun MacroPill(text: String, color: Color, icon: ImageVector? = null) {
-    Row(
-        modifier = Modifier
-            .clip(RoundedCornerShape(50))
-            .border(1.dp, color.copy(alpha = 0.5f), RoundedCornerShape(50))
-            .padding(horizontal = 8.dp, vertical = 2.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(2.dp)
-    ) {
-        if (icon != null) {
-            Icon(icon, contentDescription = null, tint = color, modifier = Modifier.size(12.dp))
-        }
-        Text(text, style = MaterialTheme.typography.labelMedium, color = color)
     }
 }
 
@@ -575,19 +742,21 @@ private fun relativeLabel(d: LocalDate, today: LocalDate): String = when (d) {
 @Composable
 private fun DayNavigator(
     selected: LocalDate,
+    weekProgress: (LocalDate) -> Flow<Map<LocalDate, DayCalorieProgress>>,
     onPrev: () -> Unit,
     onNext: () -> Unit,
     onSelect: (LocalDate) -> Unit,
     onToday: () -> Unit
 ) {
     val today = LocalDate.now()
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = onPrev) {
                 Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, contentDescription = "Previous day")
             }
             Column(
-                modifier = Modifier.weight(1f).clip(RoundedCornerShape(8.dp)).clickable { onToday() },
+                modifier = Modifier.weight(1f).clip(RoundedCornerShape(8.dp))
+                    .clickable(onClickLabel = "Go to today", onClick = onToday),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 Text(fullDate(selected), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -597,14 +766,19 @@ private fun DayNavigator(
                 Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = "Next day")
             }
         }
-        DayStrip(selected, today, onSelect)
+        DayStrip(selected, today, weekProgress, onSelect)
     }
 }
 
 // Week-block strip: pages a whole week at a time (Mon-Sun) instead of a free scroll. The page holding
 // the selected day is shown; swiping moves in one-week jumps.
 @Composable
-private fun DayStrip(selected: LocalDate, today: LocalDate, onSelect: (LocalDate) -> Unit) {
+private fun DayStrip(
+    selected: LocalDate,
+    today: LocalDate,
+    weekProgress: (LocalDate) -> Flow<Map<LocalDate, DayCalorieProgress>>,
+    onSelect: (LocalDate) -> Unit
+) {
     // Weeks start on Sunday.
     val sunday = java.time.temporal.TemporalAdjusters.previousOrSame(java.time.DayOfWeek.SUNDAY)
     val anchorSunday = remember(today) { today.with(sunday) }
@@ -621,17 +795,27 @@ private fun DayStrip(selected: LocalDate, today: LocalDate, onSelect: (LocalDate
     }
     HorizontalPager(state = pagerState, modifier = Modifier.fillMaxWidth()) { page ->
         val weekSunday = anchorSunday.plusWeeks((page - todayPage).toLong())
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+        val progress by remember(weekSunday, weekProgress) { weekProgress(weekSunday) }
+            .collectAsState(initial = emptyMap())
+        Row(horizontalArrangement = Arrangement.spacedBy(Spacing.small), modifier = Modifier.fillMaxWidth()) {
             (0L..6L).forEach { i ->
                 val d = weekSunday.plusDays(i)
-                DayCell(d, d == selected, d == today, Modifier.weight(1f)) { onSelect(d) }
+                DayCell(d, d == selected, d == today, progress[d], Modifier.weight(1f)) { onSelect(d) }
             }
         }
     }
 }
 
 @Composable
-private fun DayCell(d: LocalDate, isSel: Boolean, isToday: Boolean, modifier: Modifier, onClick: () -> Unit) {
+private fun DayCell(
+    d: LocalDate,
+    isSel: Boolean,
+    isToday: Boolean,
+    progress: DayCalorieProgress?,
+    modifier: Modifier,
+    onClick: () -> Unit
+) {
+    val dateLabel = d.format(DateTimeFormatter.ofPattern("EEEE, MMMM d", Locale.getDefault()))
     val shape = MaterialTheme.shapes.medium
     val skin = when {
         isSel -> Modifier.background(MaterialTheme.colorScheme.primaryContainer)
@@ -643,8 +827,16 @@ private fun DayCell(d: LocalDate, isSel: Boolean, isToday: Boolean, modifier: Mo
         modifier = modifier
             .clip(shape)
             .then(skin)
+            .semantics {
+                selected = isSel
+                contentDescription = dateLabel
+                if (progress != null) {
+                    val calories = "${progress.calories.roundToInt()} of ${progress.goal.roundToInt()} calories"
+                    stateDescription = if (progress.nearGoal) "$calories, within 5% of goal" else calories
+                }
+            }
             .clickable { onClick() }
-            .padding(vertical = 8.dp),
+            .padding(vertical = Spacing.sm),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Text(
@@ -652,12 +844,30 @@ private fun DayCell(d: LocalDate, isSel: Boolean, isToday: Boolean, modifier: Mo
             style = MaterialTheme.typography.labelSmall,
             color = if (isSel) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant
         )
-        Text(
-            "${d.dayOfMonth}",
-            style = MaterialTheme.typography.titleSmall,
-            fontWeight = FontWeight.Bold,
-            color = if (isSel) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface
-        )
+        Box(Modifier.size(30.dp), contentAlignment = Alignment.Center) {
+            val foreground = if (isSel) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface
+            NutrientRing(
+                fraction = progress?.fraction ?: 0f,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                trackColor = MaterialTheme.colorScheme.outlineVariant,
+                strokePx = with(LocalDensity.current) { 2.dp.toPx() },
+                modifier = Modifier.size(28.dp)
+            )
+            Text(
+                "${d.dayOfMonth}",
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.Bold,
+                color = foreground
+            )
+            if (progress?.nearGoal == true) {
+                Icon(
+                    Icons.Filled.Star,
+                    contentDescription = null,
+                    tint = foreground,
+                    modifier = Modifier.align(Alignment.TopEnd).size(10.dp)
+                )
+            }
+        }
     }
 }
 
@@ -668,11 +878,14 @@ private fun DayCell(d: LocalDate, isSel: Boolean, isToday: Boolean, modifier: Mo
 @Composable
 private fun FoodCard(
     entry: MealEntry,
+    foodLayout: FoodLayoutSettings,
     onClick: () -> Unit,
     onDelete: () -> Unit,
     onMove: (Int) -> Unit,
+    otherHours: Set<Int>,
     resolveHourAt: (Float) -> Int?
 ) {
+    val currentResolveHourAt by rememberUpdatedState(resolveHourAt)
     val revealPx = with(LocalDensity.current) { 76.dp.toPx() }
     val offsetX = remember(entry.id) { Animatable(0f) }
     val dragY = remember(entry.id) { Animatable(0f) }
@@ -700,7 +913,7 @@ private fun FoodCard(
                 IconButton(
                     onClick = onDelete,
                     enabled = offsetX.value <= -revealPx / 2f,
-                    modifier = Modifier.padding(end = 12.dp)
+                    modifier = Modifier.padding(end = Spacing.md)
                 ) {
                     Icon(
                         Icons.Filled.Delete,
@@ -726,7 +939,7 @@ private fun FoodCard(
                         },
                         onDragEnd = {
                             val centerY = rowTopY + rowH / 2f + dragY.value
-                            val target = resolveHourAt(centerY)
+                            val target = currentResolveHourAt(centerY)
                             dragging = false
                             scope.launch { dragY.animateTo(0f) }
                             if (target != null) onMove(target)
@@ -745,39 +958,64 @@ private fun FoodCard(
                         offsetX.animateTo(target)
                     }
                 )
+                .semantics {
+                    customActions = buildList {
+                        add(CustomAccessibilityAction("Delete ${entry.foodName}") {
+                            onDelete()
+                            true
+                        })
+                        otherHours.forEach { hour ->
+                            add(CustomAccessibilityAction("Move to ${hourLabel(hour)}") {
+                                onMove(hour)
+                                true
+                            })
+                        }
+                    }
+                }
                 .clickable {
                     if (offsetX.value != 0f) scope.launch { offsetX.animateTo(0f) } else onClick()
                 }
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                FoodThumbnail(foodEmoji(entry.foodName))
-                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text(
-                        entry.foodName,
-                        style = MaterialTheme.typography.bodyMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    Text(
-                        "${displayQuantity(entry.amount, entry.unitLabel ?: entry.unit)} · ${entry.proteinG.roundToInt()}P ${entry.carbG.roundToInt()}C ${entry.fatG.roundToInt()}F",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-                Column(horizontalAlignment = Alignment.End) {
-                    Text(
-                        entry.calories.roundToInt().toString(),
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.Bold
-                    )
-                    Text("cal", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-            }
+            FoodCardContent(entry, foodLayout)
         }
     }
+}
+
+@Composable
+private fun SelectableFoodCard(
+    entry: MealEntry,
+    foodLayout: FoodLayoutSettings,
+    isSelected: Boolean,
+    enabled: Boolean,
+    onToggle: () -> Unit
+) {
+    Card(
+        shape = MaterialTheme.shapes.medium,
+        colors = CardDefaults.cardColors(
+            containerColor = if (isSelected) MaterialTheme.colorScheme.primaryContainer
+                else MaterialTheme.colorScheme.surfaceContainer
+        ),
+        modifier = Modifier.fillMaxWidth()
+            .toggleable(value = isSelected, enabled = enabled, role = Role.Checkbox) { onToggle() }
+    ) {
+        FoodCardContent(entry, foodLayout, isSelected)
+    }
+}
+
+@Composable
+private fun FoodCardContent(
+    entry: MealEntry,
+    foodLayout: FoodLayoutSettings,
+    isSelected: Boolean? = null
+) {
+    FoodRowContent(
+        foodName = entry.foodName,
+        quantityLabel = displayQuantity(entry.amount, entry.unitLabel ?: entry.unit),
+        proteinG = entry.proteinG,
+        carbG = entry.carbG,
+        fatG = entry.fatG,
+        calories = entry.calories,
+        layout = foodLayout,
+        isSelected = isSelected
+    )
 }

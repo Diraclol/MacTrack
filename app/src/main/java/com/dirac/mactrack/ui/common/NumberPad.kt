@@ -38,7 +38,7 @@ data class PadAction(
 private val KEY_HEIGHT = 52.dp
 
 @Composable
-fun NumberPad(
+internal fun NumberPad(
     value: String,
     onValueChange: (String) -> Unit,
     units: List<String>,
@@ -48,12 +48,15 @@ fun NumberPad(
     modifier: Modifier = Modifier,
     // Maps a unit key to how it should read (e.g. "1 thigh" -> "1 thigh (68 g)"). Default: unchanged.
     unitDisplay: (String) -> String = { it },
-    replaceOnInput: Boolean = false
+    replaceOnInput: Boolean = false,
+    entryMode: PortionEntryMode = PortionEntryMode.Amount,
+    onEntryModeSelect: ((PortionEntryMode) -> Unit)? = null,
+    servingPreview: String? = null
 ) {
     fun press(key: String) {
         val input = if (replaceOnInput) "" else value
         when (key) {
-            "back" -> onValueChange(value.dropLast(1))
+            "back" -> onValueChange(if (value.startsWith("<")) "" else value.dropLast(1))
             "." -> if (!input.contains(".")) onValueChange(if (input.isEmpty()) "0." else "$input.")
             else -> {
                 val dot = input.indexOf('.')
@@ -69,6 +72,20 @@ fun NumberPad(
         modifier = modifier.fillMaxWidth().padding(horizontal = 16.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
+        if (onEntryModeSelect != null) {
+            Row(
+                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                PortionEntryMode.entries.forEach { mode ->
+                    FilterChip(
+                        selected = mode == entryMode,
+                        onClick = { onEntryModeSelect(mode) },
+                        label = { Text(mode.label) }
+                    )
+                }
+            }
+        }
         // value bar
         Row(
             modifier = Modifier
@@ -84,7 +101,15 @@ fun NumberPad(
                 fontWeight = FontWeight.Bold,
                 modifier = Modifier.weight(1f)
             )
-            Text(unitDisplay(selectedUnit), style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(
+                entryMode.targetUnit ?: unitDisplay(selectedUnit),
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+
+        if (servingPreview != null) {
+            Text(servingPreview, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
 
         // unit chips
