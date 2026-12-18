@@ -1,8 +1,7 @@
 package com.dirac.mactrack.data.off
 
 import org.json.JSONObject
-import kotlin.math.max
-import kotlin.math.min
+import kotlin.math.abs
 import kotlin.math.roundToInt
 
 data class OffServing(
@@ -37,8 +36,8 @@ object OffServingParser {
 
         val resolvedGrams = when {
             qtyGrams != null && sizeGrams != null -> {
-                val ratio = max(qtyGrams, sizeGrams) / min(qtyGrams, sizeGrams)
-                if (ratio > 2.0) null else qtyGrams
+                // Allow small conversion/label rounding and use the displayed size in that case.
+                if (abs(qtyGrams - sizeGrams) > sizeGrams * 0.01) null else sizeGrams
             }
             qtyGrams != null -> qtyGrams
             sizeGrams != null -> sizeGrams

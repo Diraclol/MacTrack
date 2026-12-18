@@ -46,7 +46,7 @@ class OffServingParserTest {
     @Test
     fun fallsBackTo100gWhenServingQuantityConflictsWithServingSize() {
         val serving = OffServingParser.parse(
-            servingQuantity = 300.0,
+            servingQuantity = 50.0,
             servingQuantityUnit = "g",
             servingSize = "2 cookies (30 g)"
         )

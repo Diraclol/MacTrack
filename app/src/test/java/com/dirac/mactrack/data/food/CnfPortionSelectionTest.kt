@@ -34,6 +34,15 @@ class CnfPortionSelectionTest {
     }
 
     @Test
+    fun defaultsToSliceInsteadOfWholePie() {
+        val slice = CnfMeasure("1/8 pie (23cm dia)", 180.0)
+        val whole = CnfMeasure("1 pie (23 cm dia)", 1437.0)
+        val detail = cnfFoodDetail(sampleFood, listOf(CnfMeasure("110 g", 110.0), slice, whole))
+        assertEquals(slice.description, detail.defaultUnitLabel)
+        assertEquals(1437.0, detail.units.single { it.label == whole.description }.grams!!, 0.0)
+    }
+
+    @Test
     fun fallsBackTo100gWhenOnlyJunkOrRawWeightMeasuresExist() {
         val measures = listOf(
             CnfMeasure("1 g", 1.0),
