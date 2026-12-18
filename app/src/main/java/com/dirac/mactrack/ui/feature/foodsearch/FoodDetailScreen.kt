@@ -57,11 +57,10 @@ import com.dirac.mactrack.ui.common.BackBar
 import com.dirac.mactrack.ui.common.NutrientRing
 import com.dirac.mactrack.ui.common.NumberPad
 import com.dirac.mactrack.ui.common.PadAction
+import com.dirac.mactrack.ui.common.PortionPadState
+import com.dirac.mactrack.ui.common.displayPortionAmount
 import java.time.LocalTime
 import kotlin.math.roundToInt
-
-private fun fmtAmount(a: Double): String =
-    if (a % 1.0 == 0.0) a.toInt().toString() else a.toString()
 
 @Composable
 fun FoodDetailScreen(
@@ -73,6 +72,7 @@ fun FoodDetailScreen(
     onScanAgain: () -> Unit = {},
     onCreateFoodWithBarcode: (String) -> Unit = {},
     onEditFood: (String) -> Unit = {},
+    targetHour: Int? = null,
     modifier: Modifier = Modifier
 ) {
     val viewModel: FoodDetailViewModel = viewModel(factory = FoodDetailViewModel.Factory)
@@ -108,14 +108,13 @@ fun FoodDetailScreen(
     }
 
     var menuOpen by remember { mutableStateOf(false) }
-    var amount by remember(d) { mutableStateOf(fmtAmount(d.defaultAmount)) }
+    val pad = remember(d) { PortionPadState(d.defaultAmount) }
     var unitLabel by remember(d) { mutableStateOf(d.defaultUnitLabel) }
     var padOpen by remember(d) { mutableStateOf(true) }
-    var amountFresh by remember(d) { mutableStateOf(true) }
 
     val unit = d.units.find { it.label == unitLabel } ?: d.units.first()
-    val amt = amount.toDoubleOrNull() ?: 0.0
-    val s = unit.per * amt
+    val amount = pad.amountFor(unit)
+    val s = unit.per * (amount ?: 0.0)
 
     val pC = unit.per.protein * 4; val fC = unit.per.fat * 9; val cC = unit.per.carb * 4
     val tot = (pC + fC + cC).let { if (it <= 0.0) 1.0 else it }
@@ -131,11 +130,19 @@ fun FoodDetailScreen(
     val remF = goal?.let { (it.fatGoalG - totalF).coerceAtLeast(0.0) }
 
     fun doLog() {
+        val amt = amount ?: return
         val now = LocalTime.now()
-        viewModel.log(amt, unit, now.hour * 60 + now.minute, onLogged)
+        viewModel.log(amt, unit, targetHour?.times(60) ?: (now.hour * 60 + now.minute), pad.keepExactQuantity, onLogged)
     }
-    fun doAdd() { viewModel.addToCart(amt, unit); onAdded() }
-    fun doDone() { if (amt > 0.0) viewModel.updateEntry(amt, unit, onLogged) else onLogged() }
+    fun doAdd() {
+        val amt = amount ?: return
+        viewModel.addToCart(amt, unit, pad.keepExactQuantity)
+        onAdded()
+    }
+    fun doDone() {
+        val amt = amount ?: return
+        viewModel.updateEntry(amt, unit, pad.keepExactQuantity, onLogged)
+    }
     val isEntry = source == "entry"
 
     // Show the gram weight next to a named serving (e.g. "1 thigh (68 g)") so the size is legible.
@@ -235,19 +242,20 @@ fun FoodDetailScreen(
                             .weight(1f)
                             .clip(RoundedCornerShape(12.dp))
                             .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(12.dp))
-                            .clickable { padOpen = true; amountFresh = true }
+                            .clickable { padOpen = true; pad.replaceNextInput() }
                             .padding(horizontal = 16.dp, vertical = 14.dp)
                     ) {
                         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                            Text(amount.ifEmpty { "0" }, fontWeight = FontWeight.Bold)
+                            val displayed = if (pad.isTarget) amount?.let(::displayPortionAmount) ?: "—" else pad.value.ifEmpty { "0" }
+                            Text(displayed, fontWeight = FontWeight.Bold)
                             Text(labelWithWeight(unitLabel), color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }
                     if (isEntry) {
-                        Button(onClick = { doDone() }) { Text("Done") }
+                        Button(onClick = { doDone() }, enabled = amount != null) { Text("Done") }
                     } else {
-                        OutlinedButton(onClick = { doLog() }) { Text("Log") }
-                        Button(onClick = { doAdd() }) { Text("Add") }
+                        OutlinedButton(onClick = { doLog() }, enabled = amount != null) { Text("Log") }
+                        Button(onClick = { doAdd() }, enabled = amount != null) { Text("Add") }
                     }
                 }
             }
@@ -267,20 +275,23 @@ fun FoodDetailScreen(
                 shadowElevation = 12.dp
             ) {
                 NumberPad(
-                    value = amount,
-                    onValueChange = { amount = it; amountFresh = false },
-                    replaceOnInput = amountFresh,
+                    value = pad.value,
+                    onValueChange = pad::changeValue,
+                    replaceOnInput = pad.replaceOnInput,
+                    entryMode = pad.mode,
+                    onEntryModeSelect = pad::selectMode,
+                    servingPreview = pad.servingPreview(unit),
                     units = d.units.map { it.label },
                     selectedUnit = unitLabel,
                     onUnitSelect = { unitLabel = it },
                     unitDisplay = { labelWithWeight(it) },
                     actions = if (isEntry) listOf(
-                        PadAction("Done", primary = true, onClick = { doDone() })
+                        PadAction("Done", primary = true, onClick = { doDone() }, enabled = amount != null)
                     ) else listOf(
-                        PadAction("Log", onClick = { doLog() }),
-                        PadAction("Add", primary = true, onClick = { doAdd() })
+                        PadAction("Log", onClick = { doLog() }, enabled = amount != null),
+                        PadAction("Add", primary = true, onClick = { doAdd() }, enabled = amount != null)
                     ),
-                    modifier = Modifier.padding(vertical = 12.dp)
+                    modifier = Modifier.verticalScroll(rememberScrollState()).padding(vertical = 12.dp)
                 )
             }
         }

@@ -1,9 +1,14 @@
 package com.dirac.mactrack.ui.feature.today
 
+import android.content.Context
+import android.content.ContextWrapper
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotSelected
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
@@ -11,9 +16,11 @@ import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeLeft
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -28,8 +35,11 @@ import com.dirac.mactrack.data.cnf.CnfRepository
 import com.dirac.mactrack.data.repository.FoodRepository
 import com.dirac.mactrack.data.repository.GoalRepository
 import com.dirac.mactrack.data.repository.MealEntryRepository
+import com.dirac.mactrack.data.repository.ThemeRepository
 import com.dirac.mactrack.data.session.LogDateStore
 import com.dirac.mactrack.ui.theme.MacTrackTheme
+import com.dirac.mactrack.ui.theme.FoodLogTotalsMode
+import com.dirac.mactrack.ui.theme.ThemeViewModel
 import org.junit.Rule
 import org.junit.Before
 import org.junit.After
@@ -52,10 +62,19 @@ class TodayScreenTest {
 
     private val startDate = LocalDate.now().with(previousOrSame(SUNDAY))
     private lateinit var database: AppDatabase
+    private val settingsContext = object : ContextWrapper(ApplicationProvider.getApplicationContext<Context>()) {
+        override fun getSharedPreferences(name: String, mode: Int) =
+            super.getSharedPreferences("today_screen_test_$name", mode)
+    }
     private var scenario: ActivityScenario<ComponentActivity>? = null
+    private var requestedHour: Int? = null
 
     @Before
     fun launchFoodLog() {
+        val themeRepository = ThemeRepository(settingsContext).apply {
+            setFoodLogTotalsMode(FoodLogTotalsMode.Remaining)
+            setShowEmptyLogHours(false)
+        }
         val dateStore = LogDateStore().apply { set(startDate) }
         database = Room.inMemoryDatabaseBuilder(
             ApplicationProvider.getApplicationContext(),
@@ -77,6 +96,7 @@ class TodayScreenTest {
         scenario = ActivityScenario.launch(ComponentActivity::class.java).also { launched ->
             launched.onActivity { activity ->
                 activity.setContent {
+                    viewModel<ThemeViewModel> { ThemeViewModel(themeRepository) }
                     viewModel<MealLogViewModel> {
                         MealLogViewModel(
                             MealEntryRepository(database.mealEntryDao()),
@@ -87,7 +107,11 @@ class TodayScreenTest {
                         )
                     }
                     MacTrackTheme {
-                        TodayScreen(onOpenSearch = {}, onOpenEntry = {})
+                        TodayScreen(
+                            onOpenSearch = {},
+                            onOpenSearchAtHour = { requestedHour = it },
+                            onOpenEntry = {}
+                        )
                     }
                 }
             }
@@ -110,9 +134,91 @@ class TodayScreenTest {
 
         compose.onNodeWithText(startHeader).assertIsDisplayed()
         compose.onNode(hasClickAction() and hasText(targetDate.dayOfMonth.toString()))
+            .assertIsNotSelected()
             .performTouchInput { click() }
+        compose.onNode(hasClickAction() and hasText(targetDate.dayOfMonth.toString())).assertIsSelected()
         compose.onNodeWithText(targetHeader).assertIsDisplayed()
         compose.onNodeWithText(startHeader).assertDoesNotExist()
+    }
+
+    @Test
+    fun copiedEntriesPasteOnAnotherDayWithNewIdsAndOriginalTimes() {
+        runBlocking {
+            val yogurt = requireNotNull(database.mealEntryDao().getById("test-yogurt"))
+            database.mealEntryDao().insert(yogurt.copy(id = "test-oats", foodName = "Oats", timeMinutes = 485))
+        }
+        compose.waitUntil(timeoutMillis = 10_000) {
+            compose.onAllNodesWithText("Oats").fetchSemanticsNodes().isNotEmpty()
+        }
+        compose.onNodeWithContentDescription("Select entries").performClick()
+        compose.onNodeWithText("Greek yogurt").performClick()
+        compose.onNodeWithText("Oats").performClick()
+        compose.onNodeWithText("2 selected").assertIsDisplayed()
+        compose.onNodeWithText("Copy").performClick()
+
+        val nextDay = startDate.plusDays(1)
+        compose.onNodeWithContentDescription("Next day").performClick()
+        compose.onNodeWithText("Paste").performClick()
+        compose.onNode(hasText("Paste") and hasAnyAncestor(isDialog())).performClick()
+        compose.waitUntil(timeoutMillis = 10_000) {
+            compose.onAllNodesWithText("Oats").fetchSemanticsNodes().isNotEmpty()
+        }
+        val entries = runBlocking { database.mealEntryDao().getAllOnce() }
+        val originals = entries.filter { it.date == startDate.toString() }.sortedBy { it.timeMinutes }
+        val copies = entries.filter { it.date == nextDay.toString() }.sortedBy { it.timeMinutes }
+        assertEquals(2, originals.size)
+        assertEquals(2, copies.size)
+        originals.zip(copies).forEach { (original, copy) ->
+            org.junit.Assert.assertNotEquals(original.id, copy.id)
+            assertEquals(original, copy.copy(
+                id = original.id, date = original.date, createdAt = original.createdAt, updatedAt = original.updatedAt
+            ))
+        }
+    }
+
+    @Test
+    fun selectedEntryMovesToAnEmptyHourAndRemovalRequiresConfirmation() {
+        compose.waitUntil(timeoutMillis = 10_000) {
+            compose.onAllNodesWithText("Greek yogurt").fetchSemanticsNodes().isNotEmpty()
+        }
+        compose.onNodeWithContentDescription("Select entries").performClick()
+        compose.onNodeWithText("Greek yogurt").performClick()
+        compose.onNodeWithText("Move").performClick()
+        compose.onNodeWithText("Keep original times").performClick()
+        compose.onNodeWithText("1 AM").performClick()
+        compose.onNode(hasText("Move") and hasAnyAncestor(isDialog())).performClick()
+        compose.waitUntil(timeoutMillis = 10_000) {
+            compose.onAllNodesWithText("1 AM").fetchSemanticsNodes().isNotEmpty()
+        }
+        assertEquals(60, runBlocking { database.mealEntryDao().getById("test-yogurt") }?.timeMinutes)
+
+        compose.onNodeWithContentDescription("Select entries").performClick()
+        compose.onNodeWithText("Greek yogurt").performClick()
+        compose.onNodeWithText("Remove").performClick()
+        compose.onNodeWithText("Greek yogurt").assertIsDisplayed()
+        compose.onNode(hasText("Remove") and hasAnyAncestor(isDialog())).performClick()
+        compose.waitUntil(timeoutMillis = 10_000) {
+            compose.onAllNodesWithText("Greek yogurt").fetchSemanticsNodes().isEmpty()
+        }
+        assertNull(runBlocking { database.mealEntryDao().getById("test-yogurt") })
+    }
+
+    @Test
+    fun addButtonsUseTheirHourAndEmptyHoursCanBeShown() {
+        val emptyHourAdd = compose.onNodeWithContentDescription("Add food at 12 AM")
+        emptyHourAdd.assertDoesNotExist()
+        compose.waitUntil(timeoutMillis = 10_000) {
+            compose.onAllNodesWithText("8 AM").fetchSemanticsNodes().isNotEmpty()
+        }
+        compose.onNodeWithContentDescription("Add food at 8 AM").performClick()
+        compose.runOnIdle { assertEquals(8, requestedHour) }
+
+        val emptyHoursChip = compose.onNodeWithText("Show empty hours")
+        emptyHoursChip.performScrollTo().performClick()
+        emptyHourAdd.assertIsDisplayed().performClick()
+        compose.runOnIdle { assertEquals(0, requestedHour) }
+        emptyHoursChip.performClick()
+        emptyHourAdd.assertDoesNotExist()
     }
 
     @Test
@@ -121,8 +227,10 @@ class TodayScreenTest {
             compose.onAllNodesWithText("1850 left").fetchSemanticsNodes().isNotEmpty()
         }
         compose.onNodeWithText("1850 left").assertIsDisplayed()
-        compose.onNodeWithText("Logged").performClick()
+        compose.onNodeWithTag("foodLogTotalsPager").performTouchInput { swipeLeft() }
         compose.onNodeWithText("250/2100").assertIsDisplayed()
+        compose.onNodeWithText("Logged").assertIsSelected()
+        assertEquals(FoodLogTotalsMode.Logged, ThemeRepository(settingsContext).foodLogTotalsMode.value)
         compose.onNodeWithText("1850 left").assertDoesNotExist()
         compose.onNodeWithText("Rings").performClick()
         compose.onNodeWithText("45").assertIsDisplayed()
@@ -147,6 +255,52 @@ class TodayScreenTest {
         }
         compose.onNodeWithText("2100 left").assertIsDisplayed()
         assertNull(runBlocking { database.mealEntryDao().getById("test-yogurt") })
+    }
+
+    @Test
+    fun foodRowActionsMoveAndDeleteWithoutGestures() {
+        runBlocking {
+            val entry = requireNotNull(database.mealEntryDao().getById("test-yogurt"))
+            database.mealEntryDao().insert(entry.copy(id = "test-lunch", foodName = "Lunch", timeMinutes = 720))
+        }
+        compose.waitUntil(timeoutMillis = 10_000) {
+            compose.onAllNodesWithText("12 PM").fetchSemanticsNodes().isNotEmpty()
+        }
+        invokeYogurtAction("Move to 12 PM")
+        compose.waitUntil(timeoutMillis = 10_000) {
+            compose.onAllNodesWithText("8 AM").fetchSemanticsNodes().isEmpty()
+        }
+        assertEquals(720, runBlocking { database.mealEntryDao().getById("test-yogurt") }?.timeMinutes)
+        invokeYogurtAction("Delete Greek yogurt")
+        compose.waitUntil(timeoutMillis = 10_000) {
+            compose.onAllNodesWithText("Greek yogurt").fetchSemanticsNodes().isEmpty()
+        }
+        assertNull(runBlocking { database.mealEntryDao().getById("test-yogurt") })
+    }
+
+    private fun invokeYogurtAction(label: String) {
+        val actions = compose.onNodeWithText("Greek yogurt").fetchSemanticsNode()
+            .config[SemanticsActions.CustomActions]
+        compose.runOnIdle { check(actions.single { it.label == label }.action()) }
+    }
+
+    @Test
+    fun editingByProteinShowsRoundedServingButSavesFullPrecision() {
+        compose.waitUntil(timeoutMillis = 10_000) {
+            compose.onAllNodesWithText("Greek yogurt").fetchSemanticsNodes().isNotEmpty()
+        }
+        compose.onNodeWithText("Greek yogurt").performClick()
+        compose.onNode(hasText("Protein") and hasAnyAncestor(isDialog())).performClick()
+        compose.onNode(hasText("7") and hasAnyAncestor(isDialog())).performClick()
+        compose.onNodeWithText("Calculated serving: 0.16 serving").assertIsDisplayed()
+        compose.onNodeWithText("Done").performClick()
+        compose.waitUntil(timeoutMillis = 10_000) {
+            compose.onAllNodesWithText("0.16 serving · 7P 5C 1F").fetchSemanticsNodes().isNotEmpty()
+        }
+        val saved = requireNotNull(runBlocking { database.mealEntryDao().getById("test-yogurt") })
+        assertEquals(7.0 / 45.0, saved.amount, 0.0)
+        assertEquals(saved.amount, saved.quantity, 0.0)
+        assertEquals(7.0, saved.proteinG, 1e-12)
     }
 
     @Test

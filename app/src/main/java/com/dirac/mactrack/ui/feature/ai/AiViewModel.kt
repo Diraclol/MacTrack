@@ -270,13 +270,16 @@ class AiViewModel(
 
     // Log a reviewed AI estimate to the current day as a one-off entry (provenance "ai"). Values come
     // from the review dialog, so the user has already confirmed/edited them.
-    fun logEstimate(name: String, calories: Double, protein: Double, carb: Double, fat: Double, onLogged: () -> Unit) {
+    fun logEstimate(
+        name: String, calories: Double, protein: Double, carb: Double, fat: Double,
+        targetHour: Int? = null, onLogged: () -> Unit
+    ) {
         viewModelScope.launch {
             val now = LocalTime.now()
             mealEntryRepository.logEntry(
                 MealEntry(
                     date = logDateStore.current().toString(),
-                    timeMinutes = now.hour * 60 + now.minute,
+                    timeMinutes = targetHour?.times(60) ?: (now.hour * 60 + now.minute),
                     foodName = name.ifBlank { "AI estimate" },
                     amount = 1.0,
                     quantity = 1.0,

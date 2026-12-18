@@ -5,6 +5,7 @@ import androidx.room.Delete
 import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
+import androidx.room.Transaction
 import com.dirac.mactrack.data.entity.MealEntry
 import kotlinx.coroutines.flow.Flow
 
@@ -38,9 +39,9 @@ interface MealEntryDao {
     @Query(
         "SELECT date, SUM(calories) AS calories, SUM(proteinG) AS proteinG, " +
             "SUM(carbG) AS carbG, SUM(fatG) AS fatG FROM meal_entries " +
-            "WHERE date >= :since GROUP BY date ORDER BY date"
+            "WHERE date >= :since AND (:until IS NULL OR date < :until) GROUP BY date ORDER BY date"
     )
-    fun getDailyTotals(since: String): Flow<List<DailyTotals>>
+    fun getDailyTotals(since: String, until: String? = null): Flow<List<DailyTotals>>
 
     @Query("SELECT * FROM meal_entries WHERE id = :id")
     suspend fun getById(id: String): MealEntry?
@@ -56,6 +57,48 @@ interface MealEntryDao {
     )
     fun getRecentDistinct(limit: Int): Flow<List<MealEntry>>
 
+    @Query(
+        """
+        WITH hour_entries AS (
+            SELECT * FROM meal_entries
+            WHERE date BETWEEN :fromDate AND :throughDate
+                AND timeMinutes >= :startMinute AND timeMinutes < :endMinute
+                AND sourceId IS NOT NULL
+                AND sourceType IN ('cnf', 'custom', 'branded', 'recipe')
+        ),
+        ranked_foods AS (
+            SELECT sourceType, sourceId, COUNT(*) AS frequency
+            FROM hour_entries
+            GROUP BY sourceType, sourceId
+        )
+        SELECT entry.* FROM ranked_foods AS food
+        JOIN meal_entries AS entry ON entry.id = (
+            SELECT candidate.id FROM hour_entries AS candidate
+            WHERE candidate.sourceType = food.sourceType AND candidate.sourceId = food.sourceId
+            ORDER BY candidate.date DESC, candidate.timeMinutes DESC, candidate.createdAt DESC, candidate.id DESC
+            LIMIT 1
+        )
+        ORDER BY food.frequency DESC, entry.date DESC, entry.timeMinutes DESC, entry.createdAt DESC, entry.id DESC
+        LIMIT 3
+        """
+    )
+    fun getGoToFoods(fromDate: String, throughDate: String, startMinute: Int, endMinute: Int): Flow<List<MealEntry>>
+
     @Delete
     suspend fun delete(entry: MealEntry)
+
+    @Delete
+    suspend fun deleteAll(entries: List<MealEntry>)
+
+    @Query(
+        "UPDATE meal_entries SET date = :date, timeMinutes = COALESCE(:timeMinutes, timeMinutes), " +
+            "updatedAt = :updatedAt WHERE id IN (:ids)"
+    )
+    suspend fun updateEntryPlacement(ids: List<String>, date: String, timeMinutes: Int?, updatedAt: Long)
+
+    @Transaction
+    suspend fun moveEntries(ids: List<String>, date: String, timeMinutes: Int?, updatedAt: Long) {
+        // Stay below SQLite's parameter limit even for a large selection.
+        ids.chunked(900).forEach { updateEntryPlacement(it, date, timeMinutes, updatedAt) }
+    }
 }

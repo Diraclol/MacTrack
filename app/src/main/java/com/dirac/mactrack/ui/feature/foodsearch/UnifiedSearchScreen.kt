@@ -24,6 +24,8 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.AddPhotoAlternate
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.Fastfood
@@ -64,13 +66,18 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.dirac.mactrack.data.food.foodIcon
+import com.dirac.mactrack.data.entity.MealEntry
 import com.dirac.mactrack.ui.common.CreateMenuItem
 import com.dirac.mactrack.ui.common.EmptyHint
 import com.dirac.mactrack.ui.common.FoodThumbnail
+import com.dirac.mactrack.ui.common.displayPortionAmount
+import java.time.LocalTime
 import kotlin.math.roundToInt
 
 internal fun servingText(amount: Double): String =
@@ -86,11 +93,13 @@ fun UnifiedSearchScreen(
     onLoggedCart: () -> Unit,
     onBack: () -> Unit,
     picker: String = "",
+    targetHour: Int? = null,
     onDonePicking: () -> Unit = {},
     onCreateFood: () -> Unit = {},
     onCreateMeal: () -> Unit = {},
     onCreateRecipe: () -> Unit = {},
     onScanBarcode: () -> Unit = {},
+    onOpenAiPhoto: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val viewModel: UnifiedSearchViewModel = viewModel(factory = UnifiedSearchViewModel.Factory)
@@ -115,6 +124,12 @@ fun UnifiedSearchScreen(
     // "Log" action for "Done". `picker` is "meal" or "recipe" (blank = normal log-to-today mode).
     val isPicker = picker.isNotBlank()
     val tabs = if (isPicker) listOf("All", "Foods") else TABS
+    val searchHour = remember(targetHour) { targetHour ?: LocalTime.now().hour }
+    val nutrition = if (isPicker) null else {
+        val date by viewModel.selectedDate.collectAsState()
+        val dayNutrition by viewModel.dayNutrition.collectAsState()
+        dayNutrition?.takeIf { it.date == date }
+    }
 
     var tab by remember { mutableStateOf(0) }
     var showDiscardDialog by remember { mutableStateOf(false) }
@@ -122,7 +137,7 @@ fun UnifiedSearchScreen(
     var showQueue by remember { mutableStateOf(false) }
     var showLogError by remember { mutableStateOf(false) }
     val canLog = cartCount > 0 && pendingAdds == 0 && !loggingCart
-    fun logQueue() = viewModel.logCart(onLoggedCart) { showLogError = true }
+    fun logQueue() = viewModel.logCart(targetHour, onLoggedCart) { showLogError = true }
 
     // back returns to the Create screen in picker mode; otherwise it guards a non-empty cart.
     fun attemptBack() {
@@ -147,14 +162,36 @@ fun UnifiedSearchScreen(
             IconButton(onClick = { attemptBack() }, enabled = !loggingCart) {
                 Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
             }
-            Text(
-                if (isPicker && picker == "recipe") "Add ingredient" else "Add food",
-                style = MaterialTheme.typography.titleLarge,
-                modifier = Modifier.weight(1f)
-            )
+            Column(Modifier.weight(1f)) {
+                Text(
+                    if (isPicker && picker == "recipe") "Add ingredient" else "Add food",
+                    style = MaterialTheme.typography.titleLarge,
+                    modifier = Modifier.semantics { heading() }
+                )
+                if (nutrition != null) {
+                    val remaining = nutrition.remaining?.kcal
+                    val label = when {
+                        remaining == null -> "${nutrition.loggedCalories.roundToInt()} kcal logged"
+                        remaining < 0 -> "${(-remaining).roundToInt()} kcal over"
+                        else -> "${remaining.roundToInt()} kcal left"
+                    }
+                    Text(label, style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
             if (isPicker) {
                 Button(onClick = onDonePicking) {
                     Text(if (builderCount > 0) "Done ($builderCount)" else "Done")
+                }
+            } else {
+                Text(
+                    if (loggingCart) "Logging…" else "$cartCount staged",
+                    style = MaterialTheme.typography.labelMedium,
+                    modifier = Modifier.padding(horizontal = 8.dp)
+                )
+                FilledTonalIconButton(onClick = { logQueue() }, enabled = canLog) {
+                    val label = if (cartCount == 1) "Log 1 staged entry" else "Log $cartCount staged entries"
+                    Icon(Icons.Filled.Check, contentDescription = label)
                 }
             }
         }
@@ -179,11 +216,11 @@ fun UnifiedSearchScreen(
 
         Column(modifier = Modifier.fillMaxWidth().weight(1f).padding(top = 8.dp)) {
             when (tab) {
-                0 -> AllTab(query, recent, custom, common, branded, searchingBranded, onOpenFood, viewModel, isPicker)
+                0 -> AllTab(query, recent, custom, common, branded, searchingBranded, onOpenFood, viewModel, isPicker, searchHour)
                 1 -> FoodsTab(savedFoods, onOpenFood, viewModel, isPicker)
                 2 -> MealsTab(query, templates, viewModel)
                 3 -> RecipesTab(query, recipes, onOpenFood)
-                else -> QuickAddTab(viewModel, onLoggedCart)
+                else -> QuickAddTab(viewModel, targetHour, onLoggedCart)
             }
         }
 
@@ -221,10 +258,20 @@ fun UnifiedSearchScreen(
                 ) {
                     if (showSearchBar) {
                         // Branded products can't be ingredients in picker mode.
-                        val barcode: (@Composable () -> Unit)? = if (isPicker) null else {
+                        val shortcuts: (@Composable () -> Unit)? = if (isPicker) null else {
                             {
-                                IconButton(onClick = onScanBarcode) {
-                                    Icon(Icons.Filled.QrCodeScanner, contentDescription = "Scan a barcode")
+                                Row {
+                                    if (onOpenAiPhoto != null) {
+                                        IconButton(
+                                            onClick = { focusManager.clearFocus(); onOpenAiPhoto() },
+                                            enabled = !loggingCart
+                                        ) {
+                                            Icon(Icons.Filled.AddPhotoAlternate, contentDescription = "Choose food photo for AI")
+                                        }
+                                    }
+                                    IconButton(onClick = onScanBarcode) {
+                                        Icon(Icons.Filled.QrCodeScanner, contentDescription = "Scan a barcode")
+                                    }
                                 }
                             }
                         }
@@ -233,7 +280,7 @@ fun UnifiedSearchScreen(
                             onValueChange = viewModel::onQueryChange,
                             placeholder = { Text("Search for a food") },
                             leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
-                            trailingIcon = barcode,
+                            trailingIcon = shortcuts,
                             shape = MaterialTheme.shapes.medium,
                             colors = OutlinedTextFieldDefaults.colors(
                                 focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
@@ -259,6 +306,8 @@ fun UnifiedSearchScreen(
     if (showQueue && !isPicker) {
         QueuedFoodsSheet(
             items = cartItems,
+            remaining = nutrition?.remaining,
+            hasDayNutrition = nutrition != null,
             canLog = canLog,
             logging = loggingCart,
             onDismiss = { if (!loggingCart) showQueue = false },
@@ -318,32 +367,51 @@ private fun AllTab(
     searchingBranded: Boolean,
     onOpenFood: (String, String) -> Unit,
     viewModel: UnifiedSearchViewModel,
-    isPicker: Boolean
+    isPicker: Boolean,
+    searchHour: Int
 ) {
     val favorites by viewModel.favorites.collectAsState()
+    val goTo = if (!isPicker && query.isBlank()) {
+        val foods by remember(viewModel, searchHour) { viewModel.goToFoods(searchHour) }
+            .collectAsState(initial = emptyList())
+        foods
+    } else emptyList()
+    val otherRecent = remember(recent, goTo) {
+        val suggested = goTo.map { it.sourceType to it.sourceId }.toSet()
+        recent.filterNot { (it.sourceType to it.sourceId) in suggested }
+    }
+
+    @Composable
+    fun HistoryRow(entry: MealEntry) {
+        val sourceId = entry.sourceId ?: return
+        FoodRow(
+            name = entry.foodName,
+            line = "Last ${displayPortionAmount(entry.amount)} ${entry.unitLabel ?: entry.unit} · " +
+                "${entry.calories.roundToInt()} cal · ${entry.proteinG.roundToInt()}P ${entry.carbG.roundToInt()}C ${entry.fatG.roundToInt()}F",
+            onOpen = {
+                if (isPicker) viewModel.addIngredient(entry.sourceType, sourceId, entry.foodName)
+                else onOpenFood(entry.sourceType, sourceId)
+            },
+            onAdd = {
+                if (isPicker) viewModel.addIngredient(entry.sourceType, sourceId, entry.foodName)
+                else viewModel.addRecentToCart(entry)
+            }
+        )
+    }
+
     LazyColumn(
         modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp),
         contentPadding = PaddingValues(bottom = 8.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         if (query.isBlank()) {
-            if (recent.isNotEmpty()) {
+            if (goTo.isNotEmpty()) {
+                item { SectionLabel("Go-to foods") }
+                items(goTo, key = { "go_to_${it.id}" }) { HistoryRow(it) }
+            }
+            if (otherRecent.isNotEmpty()) {
                 item { SectionLabel("Recent") }
-                items(items = recent, key = { "r_" + it.id }) { entry ->
-                    FoodRow(
-                        name = entry.foodName,
-                        line = "Last ${servingText(entry.amount)} ${entry.unitLabel ?: entry.unit} · " +
-                            "${entry.calories.roundToInt()} cal · ${entry.proteinG.roundToInt()}P ${entry.carbG.roundToInt()}C ${entry.fatG.roundToInt()}F",
-                        onOpen = { entry.sourceId?.let { if (isPicker) viewModel.addIngredient(entry.sourceType, it, entry.foodName) else onOpenFood(entry.sourceType, it) } },
-                        onAdd = {
-                            if (isPicker) {
-                                entry.sourceId?.let { viewModel.addIngredient(entry.sourceType, it, entry.foodName) }
-                            } else {
-                                viewModel.addRecentToCart(entry)
-                            }
-                        }
-                    )
-                }
+                items(otherRecent, key = { "r_${it.id}" }) { HistoryRow(it) }
             }
             // Favorites sit after Recent, before anything else.
             if (favorites.isNotEmpty()) {
@@ -513,7 +581,7 @@ private fun RecipesTab(
 }
 
 @Composable
-private fun QuickAddTab(viewModel: UnifiedSearchViewModel, onDone: () -> Unit) {
+private fun QuickAddTab(viewModel: UnifiedSearchViewModel, targetHour: Int?, onDone: () -> Unit) {
     var name by remember { mutableStateOf("") }
     var calories by remember { mutableStateOf("") }
     var protein by remember { mutableStateOf("") }
@@ -531,7 +599,7 @@ private fun QuickAddTab(viewModel: UnifiedSearchViewModel, onDone: () -> Unit) {
     ) {
         Text("Quick add", style = MaterialTheme.typography.titleMedium)
         Text(
-            "A one-off entry logged straight to today. Not saved as a reusable food.",
+            "A one-off entry for the selected day. Not saved as a reusable food.",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
@@ -551,11 +619,11 @@ private fun QuickAddTab(viewModel: UnifiedSearchViewModel, onDone: () -> Unit) {
         Button(
             onClick = {
                 val cal = calories.toDoubleOrNull() ?: macroKcal
-                viewModel.quickAdd(name, cal, p, c, f, onDone)
+                viewModel.quickAdd(name, cal, p, c, f, targetHour, onDone)
             },
             modifier = Modifier.fillMaxWidth()
         ) {
-            Text("Add to today's log")
+            Text("Add to food log")
         }
     }
 }

@@ -17,6 +17,7 @@ import com.dirac.mactrack.data.food.stagePortion
 import com.dirac.mactrack.data.repository.FoodRepository
 import com.dirac.mactrack.data.session.LogDateStore
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -26,9 +27,17 @@ import com.dirac.mactrack.data.repository.GoalRepository
 import com.dirac.mactrack.data.repository.MealEntryRepository
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import java.time.LocalDate
+import java.util.UUID
+
+internal data class DayCalorieProgress(val calories: Double, val goal: Double) {
+    val fraction: Float get() = (calories / goal).coerceIn(0.0, 1.0).toFloat()
+    val nearGoal: Boolean get() = calories in (goal * 0.95)..(goal * 1.05)
+}
 
 class MealLogViewModel(
     private val mealEntryRepository: MealEntryRepository,
@@ -55,6 +64,23 @@ class MealLogViewModel(
         .flatMapLatest { goalRepository.getGoalForDate(it) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
 
+    internal fun weekCalorieProgress(start: LocalDate): Flow<Map<LocalDate, DayCalorieProgress>> {
+        val dates = List(7) { start.plusDays(it.toLong()) }
+        val goals = combine(dates.map(goalRepository::getGoalForDate)) { it.toList() }
+        val totals = mealEntryRepository.getDailyTotals(start.toString(), start.plusDays(7).toString())
+        return combine(totals, goals) { entries, weekGoals ->
+            val caloriesByDate = entries.associate { it.date to it.calories }
+            buildMap {
+                dates.zip(weekGoals).forEach { (date, dayGoal) ->
+                    val target = dayGoal?.calorieGoal
+                    if (target != null && target > 0) {
+                        put(date, DayCalorieProgress(caloriesByDate[date.toString()] ?: 0.0, target))
+                    }
+                }
+            }
+        }
+    }
+
     // The full portion list for the entry being edited in the bottom sheet, loaded lazily so
     // the pad can offer every unit, not just the one that was logged. Null until it loads; the
     // sheet uses a synchronous snapshot fallback meanwhile.
@@ -75,9 +101,9 @@ class MealLogViewModel(
     }
 
     // Rewrite an entry to a new amount + unit using that unit's per-unit values (same row id).
-    fun updateEntry(entry: MealEntry, amount: Double, unit: PortionUnit) {
+    fun updateEntry(entry: MealEntry, amount: Double, unit: PortionUnit, keepExactQuantity: Boolean = false) {
         if (amount <= 0.0) return
-        val staged = stagePortion(amount, unit)
+        val staged = stagePortion(amount, unit, keepExactQuantity)
         val s = staged.nutrients
         viewModelScope.launch {
             mealEntryRepository.logEntry(
@@ -95,6 +121,65 @@ class MealLogViewModel(
 
     fun deleteEntry(entry: MealEntry) {
         viewModelScope.launch { mealEntryRepository.deleteEntry(entry) }
+    }
+
+    private val _copiedEntries = MutableStateFlow<List<MealEntry>>(emptyList())
+    val copiedEntries = _copiedEntries.asStateFlow()
+
+    fun copyEntries(entries: List<MealEntry>) {
+        _copiedEntries.value = entries
+    }
+
+    private val _batchInProgress = MutableStateFlow(false)
+    val batchInProgress = _batchInProgress.asStateFlow()
+
+    fun pasteEntries(date: LocalDate, hour: Int?, onResult: (Boolean) -> Unit) {
+        val copied = _copiedEntries.value
+        if (copied.isEmpty()) return
+        runBatch(onResult) {
+            val now = System.currentTimeMillis()
+            mealEntryRepository.logEntries(copied.map { entry ->
+                entry.copy(
+                    id = UUID.randomUUID().toString(),
+                    date = date.toString(),
+                    timeMinutes = hour?.times(60) ?: entry.timeMinutes,
+                    createdAt = now,
+                    updatedAt = now
+                )
+            })
+            selectDate(date)
+        }
+    }
+
+    fun moveEntries(entries: List<MealEntry>, date: LocalDate, hour: Int?, onResult: (Boolean) -> Unit) {
+        if (entries.isEmpty()) return
+        runBatch(onResult) {
+            mealEntryRepository.moveEntries(entries.map { it.id }, date.toString(), hour?.times(60))
+            selectDate(date)
+        }
+    }
+
+    fun removeEntries(entries: List<MealEntry>, onResult: (Boolean) -> Unit) {
+        if (entries.isEmpty()) return
+        runBatch(onResult) { mealEntryRepository.deleteEntries(entries) }
+    }
+
+    private fun runBatch(onResult: (Boolean) -> Unit, action: suspend () -> Unit) {
+        if (_batchInProgress.value) return
+        _batchInProgress.value = true
+        viewModelScope.launch {
+            val success = try {
+                action()
+                true
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                false
+            } finally {
+                _batchInProgress.value = false
+            }
+            onResult(success)
+        }
     }
 
     // Move a logged entry to a different hour block by dragging. We keep no minute precision (the log

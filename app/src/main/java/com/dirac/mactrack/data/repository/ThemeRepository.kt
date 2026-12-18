@@ -1,6 +1,12 @@
 package com.dirac.mactrack.data.repository
 
 import android.content.Context
+import com.dirac.mactrack.ui.theme.DashboardLayout
+import com.dirac.mactrack.ui.theme.DashboardSection
+import com.dirac.mactrack.ui.theme.FoodDensity
+import com.dirac.mactrack.ui.theme.FoodLayoutSettings
+import com.dirac.mactrack.ui.theme.FoodLogTotalsMode
+import com.dirac.mactrack.ui.theme.FoodTextSize
 import com.dirac.mactrack.ui.theme.StartScreen
 import com.dirac.mactrack.ui.theme.ThemeMode
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -38,6 +44,26 @@ class ThemeRepository(context: Context) {
     private val _nutrientOrder = MutableStateFlow(loadNutrientOrder())
     val nutrientOrder: StateFlow<List<String>> = _nutrientOrder.asStateFlow()
 
+    private val _showEmptyLogHours = MutableStateFlow(prefs.getBoolean("show_empty_log_hours", false))
+    val showEmptyLogHours: StateFlow<Boolean> = _showEmptyLogHours.asStateFlow()
+
+    fun setShowEmptyLogHours(show: Boolean) {
+        prefs.edit().putBoolean("show_empty_log_hours", show).apply()
+        _showEmptyLogHours.value = show
+    }
+
+    private val _foodLogTotalsMode = MutableStateFlow(
+        FoodLogTotalsMode.entries.firstOrNull { it.name == prefs.getString("food_log_totals_mode", null) }
+            ?: FoodLogTotalsMode.Remaining
+    )
+    val foodLogTotalsMode: StateFlow<FoodLogTotalsMode> = _foodLogTotalsMode.asStateFlow()
+
+    fun setFoodLogTotalsMode(mode: FoodLogTotalsMode) {
+        if (_foodLogTotalsMode.value == mode) return
+        prefs.edit().putString("food_log_totals_mode", mode.name).apply()
+        _foodLogTotalsMode.value = mode
+    }
+
     // Up to 2 serving units the user pins to the FRONT of every food's serving picker. Stored as CSV
     // keys (see FAVORITE_UNIT_CATALOG). Empty by default (no favourites pinned).
     private val _favoriteUnits = MutableStateFlow(loadFavoriteUnits())
@@ -62,13 +88,57 @@ class ThemeRepository(context: Context) {
         _aiEnabled.value = enabled
     }
 
-    // Show a weight-trend graph card on the dashboard. Off by default (keeps the dashboard to one page).
-    private val _dashboardWeightGraph = MutableStateFlow(prefs.getBoolean("dashboard_weight_graph", false))
-    val dashboardWeightGraph: StateFlow<Boolean> = _dashboardWeightGraph.asStateFlow()
+    private val _dashboardLayout = MutableStateFlow(loadDashboardLayout())
+    internal val dashboardLayout = _dashboardLayout.asStateFlow()
+
+    private val _foodLayout = MutableStateFlow(loadFoodLayout())
+    val foodLayout: StateFlow<FoodLayoutSettings> = _foodLayout.asStateFlow()
+
+    fun setFoodLayout(settings: FoodLayoutSettings) {
+        prefs.edit()
+            .putString("food_text_size", settings.textSize.name)
+            .putBoolean("food_colored_macros", settings.coloredMacros)
+            .putString("food_density", settings.density.name)
+            .apply()
+        _foodLayout.value = settings
+    }
+
+    private fun loadFoodLayout(): FoodLayoutSettings {
+        val textSize = runCatching {
+            FoodTextSize.valueOf(prefs.getString("food_text_size", FoodTextSize.Regular.name) ?: FoodTextSize.Regular.name)
+        }.getOrDefault(FoodTextSize.Regular)
+        val coloredMacros = prefs.getBoolean("food_colored_macros", true)
+        val density = runCatching {
+            FoodDensity.valueOf(prefs.getString("food_density", FoodDensity.Regular.name) ?: FoodDensity.Regular.name)
+        }.getOrDefault(FoodDensity.Regular)
+        return FoodLayoutSettings(textSize = textSize, coloredMacros = coloredMacros, density = density)
+    }
 
     fun setDashboardWeightGraph(enabled: Boolean) {
-        prefs.edit().putBoolean("dashboard_weight_graph", enabled).apply()
-        _dashboardWeightGraph.value = enabled
+        val layout = _dashboardLayout.value
+        val weight = DashboardSection.Weight
+        val hidden = if (enabled) layout.hidden - weight else layout.hidden + weight
+        setDashboardLayout(layout.copy(hidden = hidden))
+    }
+
+    internal fun setDashboardLayout(layout: DashboardLayout) {
+        prefs.edit()
+            .putString("dashboard_section_order", layout.order.joinToString(",") { it.name })
+            .putStringSet("dashboard_hidden_sections", layout.hidden.map { it.name }.toSet())
+            .putBoolean("dashboard_weight_graph", DashboardSection.Weight !in layout.hidden)
+            .apply()
+        _dashboardLayout.value = layout
+    }
+
+    private fun loadDashboardLayout(): DashboardLayout {
+        val sections = DashboardSection.entries
+        val names = sections.associateBy { it.name }
+        val savedOrder = prefs.getString("dashboard_section_order", null)
+            ?.split(",")?.mapNotNull(names::get)?.distinct().orEmpty()
+        val hidden = prefs.getStringSet("dashboard_hidden_sections", null)
+            ?.mapNotNull(names::get)?.toSet()
+            ?: if (prefs.getBoolean("dashboard_weight_graph", false)) emptySet() else setOf(DashboardSection.Weight)
+        return DashboardLayout(savedOrder + sections.filterNot { it in savedOrder }, hidden)
     }
 
     private fun load(): ThemeMode =

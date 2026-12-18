@@ -7,6 +7,14 @@ import android.graphics.Bitmap
 import android.util.Base64
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.activity.compose.LocalActivityResultRegistryOwner
+import androidx.activity.result.ActivityResultRegistry
+import androidx.activity.result.ActivityResultRegistryOwner
+import androidx.activity.result.contract.ActivityResultContract
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.mutableStateOf
+import androidx.core.app.ActivityOptionsCompat
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -36,6 +44,7 @@ import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import java.io.ByteArrayOutputStream
+import java.util.concurrent.atomic.AtomicInteger
 
 class AiPhotoInputTest {
     @get:Rule val compose = createEmptyComposeRule()
@@ -44,6 +53,8 @@ class AiPhotoInputTest {
     private lateinit var settingsContext: Context
     private var scenario: ActivityScenario<ComponentActivity>? = null
     private lateinit var photo: String
+    private val requestPhoto = mutableStateOf(false)
+    private val photoPickerLaunches = AtomicInteger()
 
     @Before fun setup() {
         val context = ApplicationProvider.getApplicationContext<Context>()
@@ -64,6 +75,17 @@ class AiPhotoInputTest {
         photo = "data:image/png;base64," + Base64.encodeToString(bytes.toByteArray(), Base64.NO_WRAP)
         scenario = ActivityScenario.launch(ComponentActivity::class.java).also { launched ->
             launched.onActivity { activity ->
+                val registryOwner = object : ActivityResultRegistryOwner {
+                    override val activityResultRegistry = object : ActivityResultRegistry() {
+                        override fun <I, O> onLaunch(
+                            requestCode: Int, contract: ActivityResultContract<I, O>,
+                            input: I, options: ActivityOptionsCompat?
+                        ) {
+                            assertTrue(contract is ActivityResultContracts.PickVisualMedia)
+                            photoPickerLaunches.incrementAndGet()
+                        }
+                    }
+                }
                 activity.setContent {
                     vm = viewModel<AiViewModel> {
                         val foods = FoodRepository(db.foodItemDao())
@@ -71,7 +93,9 @@ class AiPhotoInputTest {
                             RecipeMealBuilder(IngredientResolver(foods, CnfRepository(context), OpenFoodFactsRepository()),
                                 RecipeRepository(db.recipeDao()), MealTemplateRepository(db.mealTemplateDao())))
                     }
-                    MacTrackTheme { AiScreen(onOpenSettings = {}) }
+                    CompositionLocalProvider(LocalActivityResultRegistryOwner provides registryOwner) {
+                        MacTrackTheme { AiScreen(onOpenSettings = {}, launchPhotoOnEntry = requestPhoto.value) }
+                    }
                 }
             }
         }
@@ -91,6 +115,18 @@ class AiPhotoInputTest {
             vm.send("Estimate this")
             assertTrue(vm.messages.value.isEmpty())
             assertEquals(photo, vm.pendingImage.value)
+        }
+    }
+
+    @Test fun shortcutOpensPhotoPickerOnceAndKeepsTheDraft() {
+        assertEquals(0, photoPickerLaunches.get())
+        compose.runOnIdle { requestPhoto.value = true }
+        compose.waitUntil(timeoutMillis = 10_000) { photoPickerLaunches.get() == 1 }
+        compose.runOnIdle { vm.setPhotoWeight("175") }
+        compose.runOnIdle {
+            assertEquals(1, photoPickerLaunches.get())
+            assertEquals(photo, vm.pendingImage.value)
+            assertTrue(vm.messages.value.isEmpty())
         }
     }
 

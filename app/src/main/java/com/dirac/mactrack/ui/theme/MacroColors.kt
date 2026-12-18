@@ -1,6 +1,8 @@
 package com.dirac.mactrack.ui.theme
 
 import androidx.compose.ui.graphics.Color
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.Composable
 
 // Fixed accent colors for macros and micronutrients, shared across every screen so the pills, rings,
 // bars, and charts read consistently. These are brand accents, NOT MaterialTheme roles -- they stay
@@ -14,3 +16,7 @@ val SodiumColor = Color(0xFF26A69A)
 val PotassiumColor = Color(0xFF66BB6A)
 val FiberColor = Color(0xFF42A5F5)
 val CaffeineColor = Color(0xFFAB47BC)
+
+// Going over a nutrition goal is neutral, not an error. Follow the active theme for contrast.
+val OverGoalColor: Color
+    @Composable get() = MaterialTheme.colorScheme.onSurfaceVariant

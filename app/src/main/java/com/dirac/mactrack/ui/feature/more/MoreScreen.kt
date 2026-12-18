@@ -29,6 +29,10 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
+import com.dirac.mactrack.ui.common.FoodRowContent
 import com.dirac.mactrack.ui.common.TrackerPanel
 import androidx.compose.material3.HorizontalDivider
 import com.dirac.mactrack.ui.common.ScreenHeading
@@ -36,6 +40,7 @@ import com.dirac.mactrack.ui.common.TrackerChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
@@ -43,6 +48,13 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import com.dirac.mactrack.ui.theme.FoodDensity
+import com.dirac.mactrack.ui.theme.FoodLayoutSettings
+import com.dirac.mactrack.ui.theme.FoodTextSize
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -106,6 +118,8 @@ fun MoreScreen(
     val reminderEnabled by themeViewModel.reminderEnabled.collectAsState()
     val aiEnabled by themeViewModel.aiEnabled.collectAsState()
     val dashboardWeightGraph by themeViewModel.dashboardWeightGraph.collectAsState()
+    val foodLayout by themeViewModel.foodLayout.collectAsState()
+    var showFoodLayoutSheet by remember { mutableStateOf(false) }
     val notifPermissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()
     ) { granted ->
@@ -295,6 +309,26 @@ fun MoreScreen(
                         onCheckedChange = { themeViewModel.setDashboardWeightGraph(it) }
                     )
                 }
+                MoreDivider()
+                Row(
+                    modifier = Modifier.fillMaxWidth().clickable { showFoodLayoutSheet = true }.padding(16.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("Food layout", style = MaterialTheme.typography.titleMedium)
+                        Text(
+                            "${foodLayout.textSize.name} · ${if (foodLayout.coloredMacros) "Coloured macros" else "Plain macros"} · ${foodLayout.density.name}",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Icon(
+                        Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
             }
         }
         // Data backup
@@ -338,6 +372,88 @@ fun MoreScreen(
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
+        }
+    }
+    if (showFoodLayoutSheet) {
+        FoodLayoutSheet(
+            settings = foodLayout,
+            onChange = { themeViewModel.setFoodLayout(it) },
+            onDismiss = { showFoodLayoutSheet = false }
+        )
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun FoodLayoutSheet(
+    settings: FoodLayoutSettings,
+    onChange: (FoodLayoutSettings) -> Unit,
+    onDismiss: () -> Unit
+) {
+    ModalBottomSheet(onDismissRequest = onDismiss) {
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
+            Text("Food layout", style = MaterialTheme.typography.titleLarge)
+            Text(
+                "Live preview",
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Card(
+                shape = MaterialTheme.shapes.medium,
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                FoodRowContent(
+                    foodName = "Greek Yogurt & Berries",
+                    quantityLabel = "170 g",
+                    proteinG = 18.0,
+                    carbG = 14.0,
+                    fatG = 4.0,
+                    calories = 164.0,
+                    layout = settings
+                )
+            }
+            Text("Text size", style = MaterialTheme.typography.titleMedium)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FoodTextSize.entries.forEach { size ->
+                    TrackerChip(
+                        selected = settings.textSize == size,
+                        onClick = { onChange(settings.copy(textSize = size)) },
+                        label = { Text(size.name) }
+                    )
+                }
+            }
+            Text("Density", style = MaterialTheme.typography.titleMedium)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FoodDensity.entries.forEach { density ->
+                    TrackerChip(
+                        selected = settings.density == density,
+                        onClick = { onChange(settings.copy(density = density)) },
+                        label = { Text(density.name) }
+                    )
+                }
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text("Coloured macros", style = MaterialTheme.typography.titleMedium)
+                    Text(
+                        "Tint P / C / F values on each food row",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                Switch(
+                    checked = settings.coloredMacros,
+                    onCheckedChange = { onChange(settings.copy(coloredMacros = it)) }
+                )
+            }
         }
     }
 }
