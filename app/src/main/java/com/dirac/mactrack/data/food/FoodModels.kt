@@ -58,7 +58,7 @@ private fun isJunkMeasure(desc: String): Boolean {
         d == "100ml"
 }
 
-private val rawWeightOrTinyRegex = Regex("""^(1\s+(g|gram|grams|ml|oz|ounce|ounces|lb|pound|pounds|fl oz|fluid ounce|fluid ounces))\b""", RegexOption.IGNORE_CASE)
+private val rawWeightOrTinyRegex = Regex("""^\d+(?:[.,]\d+)?\s*(g|grams?|ml|oz|ounces?|lb|pounds?|fl oz|fluid ounces?)\b""", RegexOption.IGNORE_CASE)
 private val spoonMeasureRegex = Regex("""^(1\s+(tsp|teaspoon|teaspoons|tbsp|tablespoon|tablespoons))\b""", RegexOption.IGNORE_CASE)
 
 /**
@@ -67,7 +67,8 @@ private val spoonMeasureRegex = Regex("""^(1\s+(tsp|teaspoon|teaspoons|tbsp|tabl
  * Returns null when no practical household measure exists so callers fall back to 100 g.
  */
 fun pickPreferredCnfMeasure(measures: List<CnfMeasure>): CnfMeasure? {
-    val good = measures.filter { it.grams > 0.0 && !isJunkMeasure(it.description) }
+    // Keep bulk measures available in the picker, but don't stage them by default.
+    val good = measures.filter { it.grams > 0.0 && it.grams <= 500.0 && !isJunkMeasure(it.description) }
     if (good.isEmpty()) return null
     val nonRaw = good.filterNot { rawWeightOrTinyRegex.containsMatchIn(it.description.trim()) }
     return nonRaw.firstOrNull {
