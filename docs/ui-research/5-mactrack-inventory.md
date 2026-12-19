@@ -2,7 +2,7 @@
 
 Read-only analysis, 2026-12-16, branch chore/compose-skill. Root for all paths:
 `app/src/main/java/com/dirac/mactrack/ui/` (written `ui/` below). Line numbers are from the files as read.
-CLAUDE.md wins over the skill: `collectAsState()`, inline strings, string routes and the existing
+AGENTS.md wins over the skill: `collectAsState()`, inline strings, string routes and the existing
 package layout are NOT findings. I could not see the app; visual judgements are from code only.
 
 Coverage: read in full or in the relevant sections: Today, Dashboard, UnifiedSearch (shell),
@@ -20,7 +20,7 @@ CreateFood, Meals, Recipes, AI, AiSettings, Scanner, About, FavoriteUnits) were 
    (`common/BuilderParts.kt:284`, `feature/food/CreateFoodScreen.kt:336`, `feature/meals/MealScreen.kt:142`,
    `feature/recipes/RecipesScreen.kt:200`) and are fine.
 2. Bottom nav is a stock Material `NavigationBar` (`navigation/MacTrackApp.kt:83-106`), not the
-   "floating pill" CLAUDE.md describes. CLAUDE.md is stale here. Up to 4 tabs (`navigation/Destination.kt`:
+   "floating pill" AGENTS.md describes. AGENTS.md is stale here. Up to 4 tabs (`navigation/Destination.kt`:
    Dashboard, Food Log, AI (opt-in via `aiEnabled`, MacTrackApp.kt:75-77), More). MacTrackApp.kt has exactly one
    `composable()` per route (checked), so hard rule 7 holds.
 3. `feature/foodsearch/QuickAddScreen.kt` (95 lines) is dead code: no route in MacTrackApp.kt and no caller.
@@ -269,7 +269,7 @@ Issues: filled `MacroPills` look different from Food Log's outlined pills [desig
 ---------------------------------------------------------------------------------------------------
 ## 3. Gap list G1-G9 (docs/UI_RESEARCH_2026-12.md section 2)
 
-Schema rules in play (CLAUDE.md): never `fallbackToDestructiveMigration`; DB is v9 (`data/AppDatabase.kt:22`); any
+Schema rules in play (AGENTS.md): never `fallbackToDestructiveMigration`; DB is v9 (`data/AppDatabase.kt:22`); any
 bump needs a `Migration(N-1,N)` in `data/Migrations.kt`, registration in `MacTrackApplication`, a committed
 `app/schemas/.../10.json`, and matching `@ColumnInfo(defaultValue)`; never touch `cnf.db`; a day is a query, never
 a daily-totals table; `meal_entries` rows are frozen snapshots; no join to `cnf_food`. SharedPreferences
@@ -326,7 +326,7 @@ per file).
 10. `ui/common/Semantics.kt` (new, small): helpers for custom actions (delete, move, reorder), selectable day cells and
     merged summaries, so the TalkBack fixes from UI_RESEARCH 3.2 are applied uniformly.
 11. `NumberPad` hardening with G4: key `Role.Button` and `onClickLabel`, haptics, nutrient-mode row, named dimens.
-12. Cleanup before the redesign: delete dead `QuickAddScreen.kt`; correct the "floating pill" line in CLAUDE.md (or
+12. Cleanup before the redesign: delete dead `QuickAddScreen.kt`; correct the "floating pill" line in AGENTS.md (or
     build the pill); extract `NutrientBox` drag-reorder (`TodayScreen.kt:457-519`) into a reusable `ReorderableRow`
     for G9.
 
@@ -368,5 +368,5 @@ Performance
 
 Hygiene
 - Duplicate `MacroPill`s and nutrient tile types; dead `QuickAddScreen.kt`; misaligned brace `TodayScreen.kt:306`; stale
-  CLAUDE.md nav statement; `UnifiedSearchScreen.kt` (617) and `TodayScreen.kt` (783) are the largest files and the ones a
+  AGENTS.md nav statement; `UnifiedSearchScreen.kt` (617) and `TodayScreen.kt` (783) are the largest files and the ones a
   redesign touches most.

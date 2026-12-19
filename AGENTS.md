@@ -1,4 +1,4 @@
-# CLAUDE.md — MacTrack
+# AGENTS.md — MacTrack
 
 Read this before touching anything. `docs/MACTRACK_STATE.md` has the current position,
 the data-model rationale, and the ordered task queue including the exact next task.

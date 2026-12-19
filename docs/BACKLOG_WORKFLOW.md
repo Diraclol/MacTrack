@@ -1,6 +1,6 @@
 # Backlog workflow
 
-Use one small, buildable slice per iteration. Read `CLAUDE.md`,
+Use one small, buildable slice per iteration. Read `AGENTS.md`,
 `docs/MACTRACK_STATE.md`, and the complete backlog entry before editing.
 
 ## Select and implement a slice

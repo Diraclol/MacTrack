@@ -118,13 +118,13 @@ Tests to update with B2 and A2: existing UI tests assert "1850 left", "250/2100"
 "Remaining", "Logged" and "Rings".
 
 Docs note: the bottom nav has three fixed tabs plus the AI (BYOK food estimation) tab, which the
-user can turn on or off in settings, so three or four tabs is by design. `CLAUDE.md` still calls it a
+user can turn on or off in settings, so three or four tabs is by design. `AGENTS.md` still calls it a
 floating pill with three tabs; the code is a stock `NavigationBar` (`MacTrackApp.kt:83`). Also,
 `QuickAddScreen.kt` has no route (the live Quick add is `QuickAddTab` in `UnifiedSearchScreen.kt`).
 
 ## 3. `modern-jetpack-compose` review of `ui/feature/today/TodayScreen.kt`
 
-Run with the MacTrack overrides (CLAUDE.md conventions win). Report only; nothing changed.
+Run with the MacTrack overrides (AGENTS.md conventions win). Report only; nothing changed.
 
 ### 3.1 Design (high)
 **Lines 412 and 432: over-goal fill turns `colorScheme.error`.** Conflicts with the documented
