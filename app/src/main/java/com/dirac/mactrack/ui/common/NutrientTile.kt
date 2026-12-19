@@ -49,9 +49,12 @@ fun NutrientTile(
             val tickColor = MaterialTheme.colorScheme.onSurfaceVariant
             if (data.range != null && data.range.max > 0.0) {
                 val r = data.range
-                val minFrac = (r.min / r.max).toFloat().coerceIn(0f, 1f)
-                val targetFrac = (r.target / r.max).toFloat().coerceIn(0f, 1f)
-                val valFrac = (data.rawValue / r.max).toFloat().coerceIn(0f, 1f)
+                // The bar runs past the max so intake above the limit is visible, not clipped at it.
+                val scale = r.max * 1.25
+                val minFrac = (r.min / scale).toFloat().coerceIn(0f, 1f)
+                val maxFrac = (r.max / scale).toFloat().coerceIn(0f, 1f)
+                val targetFrac = (r.target / scale).toFloat().coerceIn(0f, 1f)
+                val valFrac = (data.rawValue / scale).toFloat().coerceIn(0f, 1f)
                 Canvas(
                     modifier = Modifier.fillMaxWidth().height(if (dashboard) 6.dp else 4.dp)
                         .clip(RoundedCornerShape(3.dp))
@@ -60,7 +63,7 @@ fun NutrientTile(
                     drawRoundRect(color = trackColor, size = size, cornerRadius = corner)
                     // Highlighted min..max healthy range band
                     val bandStart = size.width * minFrac
-                    val bandWidth = (size.width * (1f - minFrac)).coerceAtLeast(0f)
+                    val bandWidth = (size.width * (maxFrac - minFrac)).coerceAtLeast(0f)
                     drawRect(
                         color = data.color.copy(alpha = 0.22f),
                         topLeft = Offset(bandStart, 0f),
