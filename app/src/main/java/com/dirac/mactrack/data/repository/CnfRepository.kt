@@ -69,4 +69,22 @@ class CnfRepository(private val context: Context) {
         }
         return out
     }
+
+    fun measuresForCodes(codes: List<Int>): Map<Int, List<CnfMeasure>> {
+        if (codes.isEmpty()) return emptyMap()
+        val distinct = codes.distinct()
+        val placeholders = distinct.joinToString(",") { "?" }
+        val args = distinct.map { it.toString() }.toTypedArray()
+        val out = mutableMapOf<Int, MutableList<CnfMeasure>>()
+        open().rawQuery(
+            "SELECT food_code,description,grams FROM cnf_measure WHERE food_code IN ($placeholders) ORDER BY grams",
+            args
+        ).use { c ->
+            while (c.moveToNext()) {
+                out.getOrPut(c.getInt(0)) { mutableListOf() }
+                    .add(CnfMeasure(c.getString(1), c.getDouble(2)))
+            }
+        }
+        return out
+    }
 }
