@@ -36,6 +36,7 @@ import com.dirac.mactrack.data.repository.MealEntryRepository
 import com.dirac.mactrack.data.repository.MealTemplateRepository
 import com.dirac.mactrack.data.repository.RecipeRepository
 import com.dirac.mactrack.data.session.LogDateStore
+import com.dirac.mactrack.ui.common.logDestinationLabel
 import com.dirac.mactrack.ui.theme.MacTrackTheme
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.flow.first
@@ -100,6 +101,8 @@ class UnifiedSearchScreenTest {
                 compose.waitUntil(timeoutMillis = 10_000) {
                     compose.onAllNodesWithText("1850 kcal left").fetchSemanticsNodes().isNotEmpty()
                 }
+                val destination = logDestinationLabel(date, 12)
+                compose.onNodeWithText(destination).assertIsDisplayed()
                 compose.onNodeWithContentDescription("Log 0 staged entries").assertIsNotEnabled()
                 val item = existing.toCartItem()
                 compose.runOnIdle { cart.add(item) }
@@ -112,6 +115,7 @@ class UnifiedSearchScreenTest {
                     carbG = 220.0, fatG = 2.0).toCartItem()
                 compose.runOnIdle { cart.add(second) }
                 compose.onNodeWithText("2 queued · Review").performClick()
+                compose.onNode(hasText(destination) and hasAnyAncestor(isDialog())).assertIsDisplayed()
                 compose.onNodeWithText("1600 kcal left").assertIsDisplayed()
                 compose.onNodeWithText("90 g left").assertIsDisplayed()
                 compose.onAllNodesWithText("100 kcal over").assertCountEquals(2)
@@ -184,13 +188,33 @@ class UnifiedSearchScreenTest {
         }
     }
 
+    @Test
+    fun missingHourSaysCurrentTimeAndIngredientPickerHasNoDestination() {
+        val dateStore = LogDateStore().apply { set(LocalDate.of(2026, 5, 1)) }
+        val expected = logDestinationLabel(dateStore.current(), null)
+        val database = Room.inMemoryDatabaseBuilder(ApplicationProvider.getApplicationContext(), AppDatabase::class.java).build()
+        try {
+            ActivityScenario.launch(ComponentActivity::class.java).use { scenario ->
+                launchSearch(scenario, database, CartRepository(), dateStore, targetHour = null)
+                compose.onNodeWithText(expected).assertIsDisplayed()
+                launchSearch(scenario, database, CartRepository(), dateStore, targetHour = null, picker = "recipe")
+                compose.onNodeWithText("Add ingredient").assertIsDisplayed()
+                compose.onNodeWithText(expected).assertDoesNotExist()
+            }
+        } finally {
+            database.close()
+        }
+    }
+
     private fun launchSearch(
         scenario: ActivityScenario<ComponentActivity>,
         database: AppDatabase,
         cart: CartRepository,
         dateStore: LogDateStore,
         onLogged: () -> Unit = {},
-        onOpenAiPhoto: (() -> Unit)? = null
+        onOpenAiPhoto: (() -> Unit)? = null,
+        targetHour: Int? = 12,
+        picker: String = ""
     ) {
         scenario.onActivity { activity ->
             activity.setContent {
@@ -205,8 +229,8 @@ class UnifiedSearchScreenTest {
                 }
                 MacTrackTheme {
                     UnifiedSearchScreen(
-                        onOpenFood = { _, _ -> }, onLoggedCart = onLogged, onBack = {}, targetHour = 12,
-                        onOpenAiPhoto = onOpenAiPhoto
+                        onOpenFood = { _, _ -> }, onLoggedCart = onLogged, onBack = {}, targetHour = targetHour,
+                        onOpenAiPhoto = onOpenAiPhoto, picker = picker
                     )
                 }
             }

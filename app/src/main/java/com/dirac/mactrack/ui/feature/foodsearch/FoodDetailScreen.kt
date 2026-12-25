@@ -59,6 +59,7 @@ import com.dirac.mactrack.ui.common.NumberPad
 import com.dirac.mactrack.ui.common.PadAction
 import com.dirac.mactrack.ui.common.PortionPadState
 import com.dirac.mactrack.ui.common.displayPortionAmount
+import com.dirac.mactrack.ui.common.logDestinationLabel
 import java.time.LocalTime
 import kotlin.math.roundToInt
 
@@ -81,6 +82,7 @@ fun FoodDetailScreen(
     val favoriteUnits by themeViewModel.favoriteUnits.collectAsState()
     val loaded by viewModel.loaded.collectAsState()
     val goal by viewModel.goal.collectAsState()
+    val selectedDate by viewModel.selectedDate.collectAsState()
     val todayEntries by viewModel.todayEntries.collectAsState()
 
     LaunchedEffect(source, id) { viewModel.load(source, id) }
@@ -159,6 +161,8 @@ fun FoodDetailScreen(
                 "${foodEmoji(d.name)}  ${d.name}",
                 onBack,
                 modifier = Modifier.padding(horizontal = 16.dp).padding(top = 8.dp),
+                // An entry that is already logged keeps its own day and time, so there is nothing to show.
+                subtitle = if (isEntry) null else logDestinationLabel(selectedDate, targetHour),
                 actions = {
                     // A food can be duplicated into an editable custom copy (near-match labels, or to
                     // tweak an AI-logged item). Recipes are excluded here -- duplicating a recipe into
