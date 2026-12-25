@@ -16,6 +16,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AlertDialog
+import com.dirac.mactrack.ui.common.parseNumber
 import com.dirac.mactrack.ui.common.TrackerPanel
 import com.dirac.mactrack.ui.common.oneDecimal
 import androidx.compose.material3.HorizontalDivider
@@ -57,6 +58,8 @@ private fun trimPct(x: Double): String = if (x % 1.0 == 0.0) x.toInt().toString(
 @Composable
 private fun BodyFatDialog(current: Double?, onSet: (Double?) -> Unit, onDismiss: () -> Unit) {
     var text by remember { mutableStateOf(current?.let { trimPct(it) } ?: "") }
+    val percent = parseNumber(text, grouping = false)?.takeIf { it <= 100.0 }
+    val valid = text.isBlank() || percent != null
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("Body fat %") },
@@ -71,13 +74,15 @@ private fun BodyFatDialog(current: Double?, onSet: (Double?) -> Unit, onDismiss:
                     value = text,
                     onValueChange = { text = it },
                     label = { Text("Body fat (%)") },
+                    isError = !valid,
+                    supportingText = if (valid) null else ({ Text("Enter a number from 0 to 100") }),
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                     singleLine = true
                 )
             }
         },
         confirmButton = {
-            TextButton(onClick = { onSet(text.toDoubleOrNull()?.takeIf { it in 0.0..100.0 }) }) { Text("Save") }
+            TextButton(onClick = { onSet(percent) }, enabled = valid) { Text("Save") }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }
     )

@@ -11,6 +11,8 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import com.dirac.mactrack.ui.common.parseNumber
+import com.dirac.mactrack.ui.common.isBadNumber
 import com.dirac.mactrack.ui.common.TrackerPanel
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
@@ -79,9 +81,9 @@ fun RecipesScreen(
     }
 
     val foodsById = foods.associateBy { it.id }
-    val makesN = makes.toDoubleOrNull() ?: 1.0
+    val makesN = if (makes.isBlank()) 1.0 else parseNumber(makes) ?: 0.0
     val div = if (perServing && makesN > 0.0) makesN else 1.0
-    val canSave = name.isNotBlank() && makesN > 0.0 && ingredients.isNotEmpty()
+    val canSave = name.isNotBlank() && makesN > 0.0 && !isBadNumber(cooked) && ingredients.isNotEmpty()
 
     Column(modifier = modifier.fillMaxSize()) {
         CreateTopBar(
@@ -92,7 +94,7 @@ fun RecipesScreen(
                 viewModel.saveRecipe(
                     name = name,
                     makesServings = makesN,
-                    cookedWeightG = cooked.toDoubleOrNull(),
+                    cookedWeightG = parseNumber(cooked),
                     emoji = initial?.emoji,
                     ingredients = ingredients.map { it.foodId to it.servings },
                     onDone = onSaved
@@ -116,7 +118,7 @@ fun RecipesScreen(
                             )
                         }
                         HorizontalDivider()
-                        LabeledFieldRow(label = "Total Servings", subtitle = "A number and unit e.g. 12 cookies") {
+                        LabeledFieldRow(label = "Total Servings", subtitle = if (makesN > 0.0) "How many it makes, e.g. 12" else "Enter a number above 0, e.g. 12") {
                             InlineValueField(
                                 value = makes,
                                 onValueChange = { makes = it },
@@ -126,7 +128,7 @@ fun RecipesScreen(
                             )
                         }
                         HorizontalDivider()
-                        LabeledFieldRow(label = "Total Weight After Cooking", subtitle = "Optionally add a weight measurement") {
+                        LabeledFieldRow(label = "Total Weight After Cooking", subtitle = if (isBadNumber(cooked)) "Enter a number, e.g. 850" else "Optionally add a weight measurement") {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 InlineValueField(
                                     value = cooked,

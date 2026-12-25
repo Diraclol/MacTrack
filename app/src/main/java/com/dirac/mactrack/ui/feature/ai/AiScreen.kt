@@ -36,6 +36,9 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import com.dirac.mactrack.ui.common.parseNumber
+import com.dirac.mactrack.ui.common.numberError
+import com.dirac.mactrack.ui.common.isBadNumber
 import com.dirac.mactrack.ui.common.ScreenHeading
 import com.dirac.mactrack.ui.common.logDestinationLabel
 import com.dirac.mactrack.ui.common.TrackerPanel
@@ -314,12 +317,12 @@ internal fun LogReviewDialog(
             TextButton(onClick = {
                 onConfirm(
                     name,
-                    cal.toDoubleOrNull() ?: 0.0,
-                    protein.toDoubleOrNull() ?: 0.0,
-                    carb.toDoubleOrNull() ?: 0.0,
-                    fat.toDoubleOrNull() ?: 0.0
+                    parseNumber(cal) ?: 0.0,
+                    parseNumber(protein) ?: 0.0,
+                    parseNumber(carb) ?: 0.0,
+                    parseNumber(fat) ?: 0.0
                 )
-            }) { Text("Log") }
+            }, enabled = listOf(cal, protein, carb, fat).none { isBadNumber(it) }) { Text("Log") }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }
     )
@@ -331,6 +334,8 @@ private fun NumberField(value: String, onValueChange: (String) -> Unit, label: S
         value = value,
         onValueChange = onValueChange,
         label = { Text(label) },
+        isError = isBadNumber(value),
+        supportingText = numberError(value),
         singleLine = true,
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
         modifier = modifier

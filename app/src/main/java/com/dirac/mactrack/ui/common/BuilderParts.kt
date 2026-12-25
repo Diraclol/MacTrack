@@ -256,6 +256,8 @@ fun EditAmountDialog(
                 value = text,
                 onValueChange = { text = it },
                 label = { Text("Amount ($unit)") },
+                isError = isBadNumber(text),
+                supportingText = numberError(text),
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                 modifier = Modifier.fillMaxWidth()
@@ -263,8 +265,8 @@ fun EditAmountDialog(
         },
         confirmButton = {
             TextButton(
-                onClick = { text.toDoubleOrNull()?.let { if (it > 0.0) onConfirm(it) } },
-                enabled = (text.toDoubleOrNull() ?: 0.0) > 0.0
+                onClick = { parseNumber(text)?.let { if (it > 0.0) onConfirm(it) } },
+                enabled = (parseNumber(text) ?: 0.0) > 0.0
             ) { Text("Done") }
         },
         dismissButton = {

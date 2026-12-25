@@ -13,6 +13,9 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import com.dirac.mactrack.ui.common.parseNumber
+import com.dirac.mactrack.ui.common.numberError
+import com.dirac.mactrack.ui.common.isBadNumber
 import com.dirac.mactrack.ui.common.TrackerPanel
 import com.dirac.mactrack.ui.common.TrackerChip
 import androidx.compose.material3.MaterialTheme
@@ -174,7 +177,7 @@ private fun AlgoReassess(
 }
 
 @Composable
-private fun CustomReassess(
+internal fun CustomReassess(
     calorie: Double?,
     proteinG: Double?,
     carbG: Double?,
@@ -198,12 +201,13 @@ private fun CustomReassess(
     Button(
         onClick = {
             onSave(
-                calStr.toDoubleOrNull() ?: 0.0,
-                proteinStr.toDoubleOrNull() ?: 0.0,
-                carbStr.toDoubleOrNull() ?: 0.0,
-                fatStr.toDoubleOrNull() ?: 0.0
+                parseNumber(calStr) ?: 0.0,
+                parseNumber(proteinStr) ?: 0.0,
+                parseNumber(carbStr) ?: 0.0,
+                parseNumber(fatStr) ?: 0.0
             )
         },
+        enabled = listOf(calStr, proteinStr, carbStr, fatStr).none { isBadNumber(it) },
         modifier = Modifier.fillMaxWidth()
     ) {
         Text("Save new goal")
@@ -230,6 +234,8 @@ private fun NumField(value: String, onValueChange: (String) -> Unit, label: Stri
         value = value,
         onValueChange = onValueChange,
         label = { Text(label) },
+        isError = isBadNumber(value),
+        supportingText = numberError(value),
         shape = RoundedCornerShape(16.dp),
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
         singleLine = true,
