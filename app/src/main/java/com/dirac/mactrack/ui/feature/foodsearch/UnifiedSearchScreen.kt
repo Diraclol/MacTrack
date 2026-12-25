@@ -73,6 +73,9 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.dirac.mactrack.ui.common.parseNumber
+import com.dirac.mactrack.ui.common.numberError
+import com.dirac.mactrack.ui.common.isBadNumber
 import com.dirac.mactrack.data.food.foodIcon
 import com.dirac.mactrack.data.entity.MealEntry
 import com.dirac.mactrack.ui.common.CreateMenuItem
@@ -606,9 +609,9 @@ private fun QuickAddTab(viewModel: UnifiedSearchViewModel, targetHour: Int?, onD
     var carb by rememberSaveable { mutableStateOf("") }
     var fat by rememberSaveable { mutableStateOf("") }
 
-    val p = protein.toDoubleOrNull() ?: 0.0
-    val c = carb.toDoubleOrNull() ?: 0.0
-    val f = fat.toDoubleOrNull() ?: 0.0
+    val p = parseNumber(protein) ?: 0.0
+    val c = parseNumber(carb) ?: 0.0
+    val f = parseNumber(fat) ?: 0.0
     val macroKcal = p * 4 + c * 4 + f * 9
 
     Column(
@@ -626,19 +629,22 @@ private fun QuickAddTab(viewModel: UnifiedSearchViewModel, targetHour: Int?, onD
         OutlinedTextField(
             value = calories, onValueChange = { calories = it },
             label = { Text("Calories (blank = use macro sum)") },
+            isError = isBadNumber(calories),
+            supportingText = numberError(calories),
             shape = fieldShape,
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
             modifier = Modifier.fillMaxWidth(), singleLine = true
         )
         Text("Macro sum: ${macroKcal.roundToInt()} kcal", style = MaterialTheme.typography.bodySmall)
-        OutlinedTextField(value = protein, onValueChange = { protein = it }, label = { Text("Protein (g)") }, shape = fieldShape, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.fillMaxWidth(), singleLine = true)
-        OutlinedTextField(value = carb, onValueChange = { carb = it }, label = { Text("Carbs (g)") }, shape = fieldShape, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.fillMaxWidth(), singleLine = true)
-        OutlinedTextField(value = fat, onValueChange = { fat = it }, label = { Text("Fat (g)") }, shape = fieldShape, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.fillMaxWidth(), singleLine = true)
+        OutlinedTextField(value = protein, onValueChange = { protein = it }, label = { Text("Protein (g)") }, isError = isBadNumber(protein), supportingText = numberError(protein), shape = fieldShape, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.fillMaxWidth(), singleLine = true)
+        OutlinedTextField(value = carb, onValueChange = { carb = it }, label = { Text("Carbs (g)") }, isError = isBadNumber(carb), supportingText = numberError(carb), shape = fieldShape, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.fillMaxWidth(), singleLine = true)
+        OutlinedTextField(value = fat, onValueChange = { fat = it }, label = { Text("Fat (g)") }, isError = isBadNumber(fat), supportingText = numberError(fat), shape = fieldShape, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.fillMaxWidth(), singleLine = true)
         Button(
             onClick = {
-                val cal = calories.toDoubleOrNull() ?: macroKcal
+                val cal = parseNumber(calories) ?: macroKcal
                 viewModel.quickAdd(name, cal, p, c, f, targetHour, onDone)
             },
+            enabled = listOf(calories, protein, carb, fat).none { isBadNumber(it) },
             modifier = Modifier.fillMaxWidth()
         ) {
             Text("Add to food log")

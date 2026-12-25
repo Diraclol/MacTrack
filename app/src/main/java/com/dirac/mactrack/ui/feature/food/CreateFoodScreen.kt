@@ -22,6 +22,9 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.QrCodeScanner
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import com.dirac.mactrack.ui.common.parseNumber
+import com.dirac.mactrack.ui.common.numberError
+import com.dirac.mactrack.ui.common.isBadNumber
 import com.dirac.mactrack.ui.common.TrackerPanel
 import com.dirac.mactrack.ui.common.TrackerChip
 import androidx.compose.material3.Icon
@@ -142,12 +145,14 @@ fun CreateFoodScreen(
         }
     }
 
-    val p = protein.toDoubleOrNull() ?: 0.0
-    val c = carb.toDoubleOrNull() ?: 0.0
-    val f = fat.toDoubleOrNull() ?: 0.0
+    val p = parseNumber(protein) ?: 0.0
+    val c = parseNumber(carb) ?: 0.0
+    val f = parseNumber(fat) ?: 0.0
     val macroKcal = p * 4 + c * 4 + f * 9
-    val cal = calories.toDoubleOrNull() ?: macroKcal
-    val canSave = name.isNotBlank()
+    val cal = parseNumber(calories) ?: macroKcal
+    val badMicros = listOf(fiber, sugar, satFat, sodium, potassium, cholesterol, caffeine).any { isBadNumber(it) }
+    val canSave = name.isNotBlank() && !badMicros &&
+        listOf(servingSize, calories, protein, carb, fat).none { isBadNumber(it) }
 
     fun save() {
         if (!canSave) return
@@ -155,14 +160,14 @@ fun CreateFoodScreen(
             name = name.trim(),
             calories = cal,
             proteinG = p, carbG = c, fatG = f,
-            fiberG = fiber.toDoubleOrNull() ?: 0.0,
-            sugarG = sugar.toDoubleOrNull() ?: 0.0,
-            satFatG = satFat.toDoubleOrNull() ?: 0.0,
-            sodiumMg = sodium.toDoubleOrNull() ?: 0.0,
-            potassiumMg = potassium.toDoubleOrNull() ?: 0.0,
-            cholesterolMg = cholesterol.toDoubleOrNull() ?: 0.0,
-            caffeineMg = caffeine.toDoubleOrNull() ?: 0.0,
-            servingSize = servingSize.toDoubleOrNull() ?: 1.0,
+            fiberG = parseNumber(fiber) ?: 0.0,
+            sugarG = parseNumber(sugar) ?: 0.0,
+            satFatG = parseNumber(satFat) ?: 0.0,
+            sodiumMg = parseNumber(sodium) ?: 0.0,
+            potassiumMg = parseNumber(potassium) ?: 0.0,
+            cholesterolMg = parseNumber(cholesterol) ?: 0.0,
+            caffeineMg = parseNumber(caffeine) ?: 0.0,
+            servingSize = parseNumber(servingSize) ?: 1.0,
             servingUnit = servingUnit,
             brand = brand.ifBlank { null },
             emoji = emoji,
@@ -267,6 +272,8 @@ fun CreateFoodScreen(
                             value = servingSize,
                             onValueChange = { servingSize = it },
                             label = { Text("Amount") },
+                            isError = isBadNumber(servingSize),
+                            supportingText = numberError(servingSize),
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                             singleLine = true,
                             shape = FieldShape,
@@ -318,7 +325,8 @@ fun CreateFoodScreen(
                     Text(if (showMicros) "Hide micronutrients" else "Add micronutrients (optional)")
                 }
             }
-            if (showMicros) {
+            // Never hide a field that is blocking Save.
+            if (showMicros || badMicros) {
                 item { NutrientField(fiber, { fiber = it }, "Fiber (g)") }
                 item { NutrientField(sugar, { sugar = it }, "Sugar (g)") }
                 item { NutrientField(satFat, { satFat = it }, "Saturated fat (g)") }
@@ -362,6 +370,8 @@ private fun NutrientField(value: String, onValueChange: (String) -> Unit, label:
             value = value,
             onValueChange = onValueChange,
             label = { Text(label) },
+            isError = isBadNumber(value),
+            supportingText = numberError(value),
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
             singleLine = true,
             shape = FieldShape,

@@ -23,6 +23,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
+import com.dirac.mactrack.ui.common.parseNumber
+import com.dirac.mactrack.ui.common.isBadNumber
+import com.dirac.mactrack.ui.common.numberError
 import com.dirac.mactrack.ui.common.ScreenHeading
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -121,8 +124,8 @@ fun OnboardingScreen(modifier: Modifier = Modifier) {
     }
 
     val ageVal = age.toIntOrNull()
-    val heightVal = height.toDoubleOrNull()
-    val weightVal = weight.toDoubleOrNull()
+    val heightVal = parseNumber(height, grouping = false)
+    val weightVal = parseNumber(weight, grouping = false)
     val bmr = if (ageVal != null && weightVal != null && heightVal != null)
         mifflinStJeorBmr(sex, weightVal, heightVal, ageVal) else null
     val tdeeVal = bmr?.let { tdee(it, activity) }
@@ -372,6 +375,8 @@ private fun NumberField(value: String, onValueChange: (String) -> Unit, label: S
         value = value,
         onValueChange = onValueChange,
         label = { Text(label) },
+        isError = decimal && isBadNumber(value, grouping = false),
+        supportingText = if (decimal) numberError(value, grouping = false) else null,
         keyboardOptions = KeyboardOptions(keyboardType = if (decimal) KeyboardType.Decimal else KeyboardType.Number),
         singleLine = true,
         shape = RoundedCornerShape(14.dp),

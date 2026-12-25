@@ -16,6 +16,9 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import com.dirac.mactrack.ui.common.parseNumber
+import com.dirac.mactrack.ui.common.numberError
+import com.dirac.mactrack.ui.common.isBadNumber
 import com.dirac.mactrack.ui.common.TrackerPanel
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
@@ -225,6 +228,7 @@ private fun WeightGraph(points: List<WeightEntry>, modifier: Modifier = Modifier
 @Composable
 private fun WeightLogDialog(current: Double?, onSave: (Double, LocalDate) -> Unit, onDismiss: () -> Unit) {
     var text by remember { mutableStateOf(current?.let { oneDecimal(it) } ?: "") }
+    val weight = parseNumber(text, grouping = false)?.takeIf { it > 0 }
     var date by remember { mutableStateOf(LocalDate.now()) }
     var showDatePicker by remember { mutableStateOf(false) }
 
@@ -237,6 +241,8 @@ private fun WeightLogDialog(current: Double?, onSave: (Double, LocalDate) -> Uni
                     value = text,
                     onValueChange = { text = it },
                     label = { Text("Weight (kg)") },
+                    isError = isBadNumber(text, grouping = false),
+                    supportingText = numberError(text, grouping = false),
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                     singleLine = true
                 )
@@ -250,10 +256,7 @@ private fun WeightLogDialog(current: Double?, onSave: (Double, LocalDate) -> Uni
             }
         },
         confirmButton = {
-            TextButton(onClick = {
-                val w = text.toDoubleOrNull()
-                if (w != null && w > 0) onSave(w, date)
-            }) { Text("Save") }
+            TextButton(onClick = { weight?.let { onSave(it, date) } }, enabled = weight != null) { Text("Save") }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }
     )

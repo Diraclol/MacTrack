@@ -17,6 +17,7 @@ import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTextReplacement
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.room.Room
 import androidx.test.core.app.ActivityScenario
@@ -200,6 +201,33 @@ class UnifiedSearchScreenTest {
                 launchSearch(scenario, database, CartRepository(), dateStore, targetHour = null, picker = "recipe")
                 compose.onNodeWithText("Add ingredient").assertIsDisplayed()
                 compose.onNodeWithText(expected).assertDoesNotExist()
+            }
+        } finally {
+            database.close()
+        }
+    }
+
+    @Test
+    fun quickAddReadsCommasAndRefusesNegativeNumbers() {
+        val dateStore = LogDateStore()
+        val logged = AtomicBoolean(false)
+        val database = Room.inMemoryDatabaseBuilder(ApplicationProvider.getApplicationContext(), AppDatabase::class.java).build()
+        try {
+            ActivityScenario.launch(ComponentActivity::class.java).use { scenario ->
+                launchSearch(scenario, database, CartRepository(), dateStore, onLogged = { logged.set(true) })
+                compose.onNodeWithText("Quick").performScrollTo().performClick()
+                val calories = compose.onNodeWithText("Calories (blank = use macro sum)")
+                calories.performScrollTo().performTextReplacement("-300")
+                compose.onNodeWithText("Add to food log").performScrollTo().assertIsNotEnabled()
+                calories.performScrollTo().performTextReplacement("1,250")
+                compose.onNodeWithText("Protein (g)").performScrollTo().performTextReplacement("12,5")
+                compose.onNodeWithText("Add to food log").performScrollTo().performClick()
+                compose.waitUntil(timeoutMillis = 10_000) { logged.get() }
+                val saved = runBlocking {
+                    database.mealEntryDao().getForDate(dateStore.current().toString()).first().single()
+                }
+                assertEquals(1250.0, saved.calories, 0.0)
+                assertEquals(12.5, saved.proteinG, 0.0)
             }
         } finally {
             database.close()
