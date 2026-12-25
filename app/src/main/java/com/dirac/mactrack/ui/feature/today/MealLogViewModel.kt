@@ -112,6 +112,7 @@ class MealLogViewModel(
                     calories = s.kcal, proteinG = s.protein, carbG = s.carb, fatG = s.fat,
                     fiberG = s.fiber, sugarG = s.sugar, satFatG = s.satFat,
                     sodiumMg = s.sodium, potassiumMg = s.potassium, cholesterolMg = s.cholesterol,
+                    caffeineMg = s.caffeine,
                     unitLabel = unit.label,
                     updatedAt = System.currentTimeMillis()
                 )
@@ -214,6 +215,7 @@ class MealLogViewModel(
                     sodiumMg = entry.sodiumMg * factor,
                     potassiumMg = entry.potassiumMg * factor,
                     cholesterolMg = entry.cholesterolMg * factor,
+                    caffeineMg = entry.caffeineMg * factor,
                     updatedAt = System.currentTimeMillis()
                 )
             )
