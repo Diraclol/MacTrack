@@ -17,6 +17,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AlertDialog
 import com.dirac.mactrack.ui.common.TrackerPanel
+import com.dirac.mactrack.ui.common.oneDecimal
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -157,7 +158,7 @@ fun ProfileScreen(onBack: () -> Unit = {}, onReassessGoals: () -> Unit = {}, mod
                         }
                         InfoRow("Sex", pretty(p.sex))
                         InfoRow("Age", "${p.age}")
-                        InfoRow("Weight", "${p.weightKg} kg")
+                        InfoRow("Weight", "${oneDecimal(p.weightKg)} kg")
                         InfoRow("Height", "${p.heightCm} cm", last = true)
                     }
                 }

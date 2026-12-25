@@ -39,6 +39,7 @@ import com.dirac.mactrack.domain.calc.basalMetabolicRate
 import com.dirac.mactrack.domain.calc.macroTargets
 import com.dirac.mactrack.domain.calc.tdee
 import com.dirac.mactrack.ui.common.BackBar
+import com.dirac.mactrack.ui.common.oneDecimal
 import com.dirac.mactrack.ui.feature.profile.ProfileViewModel
 import kotlin.math.roundToInt
 
@@ -49,7 +50,7 @@ private inline fun <reified T : Enum<T>> parseEnum(value: String, default: T): T
     runCatching { enumValueOf<T>(value) }.getOrDefault(default)
 
 // Reassess goals: a popup offers "Recalculate" (the TDEE algorithm, adjusting activity / goal /
-// protein / fat while keeping the physical stats) or "Custom (advanced)" (set the targets by hand).
+// protein / fat; weight comes from the latest weigh-in) or "Custom (advanced)" (set the targets by hand).
 @Composable
 fun ReassessGoalsScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
     val goalViewModel: GoalViewModel = viewModel(factory = GoalViewModel.Factory)
@@ -142,7 +143,7 @@ private fun AlgoReassess(
     val targets = macroTargets(target, p.weightKg * 2.20462, protein.gramsPerLb, fat.fraction)
 
     Text("Recalculate (TDEE)", style = MaterialTheme.typography.titleMedium)
-    Text("Physical stats stay as they are; adjust the four levers below.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    Text("Uses your current weight, ${oneDecimal(p.weightKg)} kg. Adjust the four levers below.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
 
     ChipGroup("Activity level", ActivityLevel.entries, activity, { pretty(it.name) }) { activity = it }
     ChipGroup("Goal", GoalType.entries.filter { !it.advanced || showAdvancedGoals }, goal, { it.label }) { goal = it }
