@@ -2,6 +2,12 @@ package com.dirac.mactrack.ui.common
 
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import com.dirac.mactrack.data.entity.isValidWeightKg
+
+internal fun parseWeightKg(text: String): Double? =
+    parseNumber(text, grouping = false)?.takeIf(::isValidWeightKg)
+
+internal const val WEIGHT_ERROR = "Enter a weight from 20 to 500 kg."
 
 private val plainNumber = Regex("""(\d+\.?\d*|\.\d+)(E-?\d+)?""")
 private val groupedNumber = Regex("""[1-9]\d{0,2}([, \u00A0\u202F])\d{3}(\1\d{3})*(\.\d*)?""")

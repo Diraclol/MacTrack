@@ -41,8 +41,9 @@ class DashboardViewModel(
     val today: StateFlow<LocalDate>
 ) : ViewModel() {
 
-    // All weigh-ins (oldest -> newest), for the optional dashboard weight-trend card.
+    // Usable weigh-ins (oldest -> newest), for the optional dashboard weight-trend card.
     val weights: StateFlow<List<WeightEntry>> = weightRepository.getAllWeights()
+        .combine(today) { entries, day -> entries.filter { it.isUsableOn(day) } }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     // Everything below is keyed on `today`, so the dashboard moves on when a new day starts.

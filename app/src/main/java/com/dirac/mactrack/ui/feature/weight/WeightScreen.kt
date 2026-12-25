@@ -16,9 +16,10 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import com.dirac.mactrack.ui.common.parseNumber
-import com.dirac.mactrack.ui.common.numberError
-import com.dirac.mactrack.ui.common.isBadNumber
+import com.dirac.mactrack.ui.common.parseWeightKg
+import com.dirac.mactrack.ui.common.WEIGHT_ERROR
+import androidx.compose.material3.SelectableDates
+import androidx.compose.runtime.key
 import com.dirac.mactrack.ui.common.TrackerPanel
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
@@ -65,16 +66,17 @@ private enum class WeightRange(val label: String, val days: Long?) {
 fun WeightScreen(onBack: () -> Unit = {}, modifier: Modifier = Modifier) {
     val viewModel: WeightViewModel = viewModel(factory = WeightViewModel.Factory)
     val weights by viewModel.weights.collectAsState()
+    val today by viewModel.today.collectAsState()
     var range by remember { mutableStateOf(WeightRange.M3) }
     var showLog by remember { mutableStateOf(false) }
 
-    val shown = remember(weights, range) {
-        val cutoff = range.days?.let { LocalDate.now().minusDays(it) }
-        weights.filter { cutoff == null || !LocalDate.parse(it.date).isBefore(cutoff) }
-            .sortedBy { it.date }
-    }
-    val latest = weights.maxByOrNull { it.date }
-    val previous = weights.sortedBy { it.date }.let { if (it.size >= 2) it[it.size - 2] else null }
+    // History includes old invalid rows so they can still be reviewed or deleted.
+    val cutoff = range.days?.let { today.minusDays(it).toString() }
+    val history = weights.filter { cutoff == null || it.date >= cutoff }
+    val valid = remember(weights, today) { weights.filter { it.isUsableOn(today) } }
+    val shown = valid.filter { cutoff == null || it.date >= cutoff }
+    val latest = valid.lastOrNull()
+    val previous = valid.getOrNull(valid.lastIndex - 1)
 
     Column(modifier = modifier.fillMaxSize().padding(16.dp)) {
         BackBar("Weight", onBack)
@@ -146,7 +148,7 @@ fun WeightScreen(onBack: () -> Unit = {}, modifier: Modifier = Modifier) {
             modifier = Modifier.padding(top = 16.dp, bottom = 4.dp)
         )
         LazyColumn(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            items(items = shown.reversed(), key = { it.id }) { entry ->
+            items(items = history.reversed(), key = { it.id }) { entry ->
                 TrackerPanel(Modifier.fillMaxWidth()) {
                     Row(
                         modifier = Modifier.fillMaxWidth().padding(start = 14.dp, end = 4.dp),
@@ -155,6 +157,9 @@ fun WeightScreen(onBack: () -> Unit = {}, modifier: Modifier = Modifier) {
                         Column(Modifier.weight(1f).padding(vertical = 8.dp)) {
                             Text("${oneDecimal(entry.weightKg)} kg", style = MaterialTheme.typography.titleMedium)
                             Text(entry.date, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            if (!entry.isUsableOn(today)) {
+                                Text("Excluded from goals and trends", style = MaterialTheme.typography.bodySmall)
+                            }
                         }
                         IconButton(onClick = { viewModel.deleteWeight(entry) }) {
                             Icon(Icons.Filled.Delete, contentDescription = "Delete weigh-in from ${entry.date}")
@@ -168,6 +173,7 @@ fun WeightScreen(onBack: () -> Unit = {}, modifier: Modifier = Modifier) {
     if (showLog) {
         WeightLogDialog(
             current = latest?.weightKg,
+            today = today,
             onSave = { w, d -> viewModel.logWeight(w, d); showLog = false },
             onDismiss = { showLog = false }
         )
@@ -226,10 +232,11 @@ private fun WeightGraph(points: List<WeightEntry>, modifier: Modifier = Modifier
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun WeightLogDialog(current: Double?, onSave: (Double, LocalDate) -> Unit, onDismiss: () -> Unit) {
+internal fun WeightLogDialog(current: Double?, today: LocalDate, onSave: (Double, LocalDate) -> Unit, onDismiss: () -> Unit) {
     var text by remember { mutableStateOf(current?.let { oneDecimal(it) } ?: "") }
-    val weight = parseNumber(text, grouping = false)?.takeIf { it > 0 }
-    var date by remember { mutableStateOf(LocalDate.now()) }
+    val weight = parseWeightKg(text)
+    val invalid = text.isNotBlank() && weight == null
+    var date by remember { mutableStateOf(today) }
     var showDatePicker by remember { mutableStateOf(false) }
 
     AlertDialog(
@@ -241,8 +248,8 @@ private fun WeightLogDialog(current: Double?, onSave: (Double, LocalDate) -> Uni
                     value = text,
                     onValueChange = { text = it },
                     label = { Text("Weight (kg)") },
-                    isError = isBadNumber(text, grouping = false),
-                    supportingText = numberError(text, grouping = false),
+                    isError = invalid,
+                    supportingText = if (invalid) ({ Text(WEIGHT_ERROR) }) else null,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                     singleLine = true
                 )
@@ -250,20 +257,29 @@ private fun WeightLogDialog(current: Double?, onSave: (Double, LocalDate) -> Uni
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text("Date", modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
                     TextButton(onClick = { showDatePicker = true }) {
-                        Text(if (date == LocalDate.now()) "Today" else date.toString())
+                        Text(if (date == today) "Today" else date.toString())
                     }
                 }
             }
         },
         confirmButton = {
-            TextButton(onClick = { weight?.let { onSave(it, date) } }, enabled = weight != null) { Text("Save") }
+            TextButton(onClick = { weight?.let { onSave(it, date) } }, enabled = weight != null && date <= today) { Text("Save") }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }
     )
 
-    if (showDatePicker) {
+    if (showDatePicker) key(today) {
         // The picker works in UTC millis; convert with ZoneOffset.UTC both ways so the day never shifts.
-        val pickerState = rememberDatePickerState(initialSelectedDateMillis = date.toEpochDay() * 86_400_000L)
+        val pickerState = rememberDatePickerState(
+            initialSelectedDateMillis = date.toEpochDay() * 86_400_000L,
+            selectableDates = remember(today) {
+                object : SelectableDates {
+                    override fun isSelectableDate(utcTimeMillis: Long) =
+                        utcTimeMillis <= today.toEpochDay() * 86_400_000L
+                    override fun isSelectableYear(year: Int) = year <= today.year
+                }
+            }
+        )
         DatePickerDialog(
             onDismissRequest = { showDatePicker = false },
             confirmButton = {
