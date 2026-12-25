@@ -101,6 +101,8 @@ class AiViewModel(
     private val tools: AssistantToolRunner? = null
 ) : ViewModel() {
 
+    val selectedDate = logDateStore.date
+
     private val _messages = MutableStateFlow<List<UiMessage>>(emptyList())
     val messages: StateFlow<List<UiMessage>> = _messages.asStateFlow()
 
@@ -268,7 +270,7 @@ class AiViewModel(
         _messages.value = emptyList()
     }
 
-    // Log a reviewed AI estimate to the current day as a one-off entry (provenance "ai"). Values come
+    // Log a reviewed AI estimate to the selected day as a one-off entry (provenance "ai"). Values come
     // from the review dialog, so the user has already confirmed/edited them.
     fun logEstimate(
         name: String, calories: Double, protein: Double, carb: Double, fat: Double,

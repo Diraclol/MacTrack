@@ -37,6 +37,7 @@ import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import com.dirac.mactrack.ui.common.ScreenHeading
+import com.dirac.mactrack.ui.common.logDestinationLabel
 import com.dirac.mactrack.ui.common.TrackerPanel
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -88,6 +89,7 @@ fun AiScreen(
     val photoWeight by vm.photoWeight.collectAsState()
     val photoMode by vm.photoMode.collectAsState()
     val menuGoal by vm.menuGoal.collectAsState()
+    val selectedDate by vm.selectedDate.collectAsState()
 
     var input by rememberSaveable { mutableStateOf("") }
     var review by remember { mutableStateOf<MacroParser.Estimate?>(null) }
@@ -237,6 +239,7 @@ fun AiScreen(
     if (currentReview != null) {
         LogReviewDialog(
             estimate = currentReview,
+            destination = logDestinationLabel(selectedDate, targetHour),
             onDismiss = { review = null },
             onConfirm = { name, cal, p, c, f ->
                 vm.logEstimate(name, cal, p, c, f, targetHour) {
@@ -266,6 +269,7 @@ internal fun PhotoWeightField(value: String, onValueChange: (String) -> Unit) {
 @Composable
 internal fun LogReviewDialog(
     estimate: MacroParser.Estimate,
+    destination: String,
     onDismiss: () -> Unit,
     onConfirm: (String, Double, Double, Double, Double) -> Unit
 ) {
@@ -276,7 +280,12 @@ internal fun LogReviewDialog(
     var fat by remember { mutableStateOf(numField(estimate.fat)) }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Log to today") },
+        title = {
+            Column {
+                Text("Log estimate")
+                Text(destination, style = MaterialTheme.typography.labelLarge)
+            }
+        },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (estimate.originalRanges.isNotEmpty()) {

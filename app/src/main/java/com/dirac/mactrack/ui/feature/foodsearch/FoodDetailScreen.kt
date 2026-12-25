@@ -83,7 +83,7 @@ fun FoodDetailScreen(
     val loaded by viewModel.loaded.collectAsState()
     val goal by viewModel.goal.collectAsState()
     val selectedDate by viewModel.selectedDate.collectAsState()
-    val todayEntries by viewModel.todayEntries.collectAsState()
+    val dayEntries by viewModel.dayEntries.collectAsState()
 
     LaunchedEffect(source, id) { viewModel.load(source, id) }
 
@@ -121,11 +121,11 @@ fun FoodDetailScreen(
     val pC = unit.per.protein * 4; val fC = unit.per.fat * 9; val cC = unit.per.carb * 4
     val tot = (pC + fC + cC).let { if (it <= 0.0) 1.0 else it }
 
-    // What is left of today's goal, before this food gets logged. null = no goal saved yet.
-    val totalCal = todayEntries.sumOf { it.calories }
-    val totalP = todayEntries.sumOf { it.proteinG }
-    val totalC = todayEntries.sumOf { it.carbG }
-    val totalF = todayEntries.sumOf { it.fatG }
+    // What is left of the selected day's goal, before this food gets logged. null = no goal saved yet.
+    val totalCal = dayEntries.sumOf { it.calories }
+    val totalP = dayEntries.sumOf { it.proteinG }
+    val totalC = dayEntries.sumOf { it.carbG }
+    val totalF = dayEntries.sumOf { it.fatG }
     val remCal = goal?.let { (it.calorieGoal - totalCal).coerceAtLeast(0.0) }
     val remP = goal?.let { (it.proteinGoalG - totalP).coerceAtLeast(0.0) }
     val remC = goal?.let { (it.carbGoalG - totalC).coerceAtLeast(0.0) }
