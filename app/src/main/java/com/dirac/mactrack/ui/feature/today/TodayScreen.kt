@@ -39,6 +39,8 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AddPhotoAlternate
 import androidx.compose.material.icons.filled.Checklist
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.LocalFireDepartment
 import androidx.compose.material.icons.filled.QrCodeScanner
 import androidx.compose.material.icons.filled.Search
@@ -214,6 +216,7 @@ fun TodayScreen(
         }
     }
     var showNutrients by rememberSaveable { mutableStateOf(false) }
+    var headerExpanded by rememberSaveable { mutableStateOf(true) }
 
     // Root-space vertical center of each hour header, so a long-press-dragged food row can resolve
     // which hour block it was dropped into (see FoodCard's drag). Keyed by hour.
@@ -231,6 +234,7 @@ fun TodayScreen(
     Column(modifier = modifier.fillMaxSize().padding(Spacing.lg)) {
         DayNavigator(
             selected = selectedDate,
+            expanded = headerExpanded,
             weekProgress = viewModel::weekCalorieProgress,
             onPrev = { viewModel.shiftDay(-1) },
             onNext = { viewModel.shiftDay(1) },
@@ -243,43 +247,60 @@ fun TodayScreen(
             color = MaterialTheme.colorScheme.surfaceContainerHigh,
             modifier = Modifier.fillMaxWidth().padding(vertical = Spacing.md)
         ) {
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                HorizontalPager(
-                    state = totalsPager,
-                    modifier = Modifier.fillMaxWidth().testTag("foodLogTotalsPager")
-                ) { page ->
-                    val mode = FoodLogTotalsMode.entries[page]
+            val toggleHeader = {
+                // Settle a swipe still in progress, so collapsing never drops the mode being swiped to.
+                if (headerExpanded) totalsPager.requestScrollToPage(totalsPager.targetPage)
+                headerExpanded = !headerExpanded
+            }
+            if (headerExpanded) Box {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    HorizontalPager(
+                        state = totalsPager,
+                        modifier = Modifier.fillMaxWidth().testTag("foodLogTotalsPager")
+                    ) { page ->
+                        val mode = FoodLogTotalsMode.entries[page]
+                        Row(
+                            modifier = Modifier.fillMaxWidth()
+                                .padding(horizontal = Spacing.lg, vertical = Spacing.large),
+                            horizontalArrangement = Arrangement.spacedBy(Spacing.md),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            if (mode == FoodLogTotalsMode.Rings) {
+                                TotalRing(Modifier.weight(1f), "Cal", totalCal, goal?.calorieGoal ?: 0.0, CalorieColor)
+                                TotalRing(Modifier.weight(1f), "P", totalP, goal?.proteinGoalG ?: 0.0, ProteinColor)
+                                TotalRing(Modifier.weight(1f), "C", totalC, goal?.carbGoalG ?: 0.0, CarbColor)
+                                TotalRing(Modifier.weight(1f), "F", totalF, goal?.fatGoalG ?: 0.0, FatColor)
+                            } else {
+                                val totalMode = mode == FoodLogTotalsMode.Logged
+                                TotalStat(Modifier.weight(1f), "Cal", totalCal, goal?.calorieGoal ?: 0.0, CalorieColor, totalMode)
+                                TotalStat(Modifier.weight(1f), "P", totalP, goal?.proteinGoalG ?: 0.0, ProteinColor, totalMode)
+                                TotalStat(Modifier.weight(1f), "C", totalC, goal?.carbGoalG ?: 0.0, CarbColor, totalMode)
+                                TotalStat(Modifier.weight(1f), "F", totalF, goal?.fatGoalG ?: 0.0, FatColor, totalMode)
+                            }
+                        }
+                    }
                     Row(
-                        modifier = Modifier.fillMaxWidth()
-                            .padding(horizontal = Spacing.lg, vertical = Spacing.large),
-                        horizontalArrangement = Arrangement.spacedBy(Spacing.md),
-                        verticalAlignment = Alignment.CenterVertically
+                        modifier = Modifier.padding(bottom = Spacing.sm),
+                        horizontalArrangement = Arrangement.spacedBy(Spacing.small)
                     ) {
-                        if (mode == FoodLogTotalsMode.Rings) {
-                            TotalRing(Modifier.weight(1f), "Cal", totalCal, goal?.calorieGoal ?: 0.0, CalorieColor)
-                            TotalRing(Modifier.weight(1f), "P", totalP, goal?.proteinGoalG ?: 0.0, ProteinColor)
-                            TotalRing(Modifier.weight(1f), "C", totalC, goal?.carbGoalG ?: 0.0, CarbColor)
-                            TotalRing(Modifier.weight(1f), "F", totalF, goal?.fatGoalG ?: 0.0, FatColor)
-                        } else {
-                            val totalMode = mode == FoodLogTotalsMode.Logged
-                            TotalStat(Modifier.weight(1f), "Cal", totalCal, goal?.calorieGoal ?: 0.0, CalorieColor, totalMode)
-                            TotalStat(Modifier.weight(1f), "P", totalP, goal?.proteinGoalG ?: 0.0, ProteinColor, totalMode)
-                            TotalStat(Modifier.weight(1f), "C", totalC, goal?.carbGoalG ?: 0.0, CarbColor, totalMode)
-                            TotalStat(Modifier.weight(1f), "F", totalF, goal?.fatGoalG ?: 0.0, FatColor, totalMode)
+                        repeat(FoodLogTotalsMode.entries.size) { page ->
+                            val color = if (page == totalsPager.currentPage) MaterialTheme.colorScheme.primary
+                                else MaterialTheme.colorScheme.outline
+                            Box(Modifier.size(6.dp).background(color, CircleShape))
                         }
                     }
                 }
-                Row(
-                    modifier = Modifier.padding(bottom = Spacing.sm),
-                    horizontalArrangement = Arrangement.spacedBy(Spacing.small)
-                ) {
-                    repeat(FoodLogTotalsMode.entries.size) { page ->
-                        val color = if (page == totalsPager.currentPage) MaterialTheme.colorScheme.primary
-                            else MaterialTheme.colorScheme.outline
-                        Box(Modifier.size(6.dp).background(color, CircleShape))
-                    }
-                }
-            }
+                HeaderToggle(expanded = true, onClick = toggleHeader, modifier = Modifier.align(Alignment.BottomEnd))
+            } else CompactTotals(
+                mode = FoodLogTotalsMode.entries[totalsPager.currentPage],
+                totals = listOf(
+                    CompactTotal("Cal", "calories", totalCal, goal?.calorieGoal ?: 0.0),
+                    CompactTotal("P", "grams protein", totalP, goal?.proteinGoalG ?: 0.0),
+                    CompactTotal("C", "grams carbs", totalC, goal?.carbGoalG ?: 0.0),
+                    CompactTotal("F", "grams fat", totalF, goal?.fatGoalG ?: 0.0)
+                ),
+                onExpand = toggleHeader
+            )
         }
 
         LazyColumn(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
@@ -291,7 +312,11 @@ fun TodayScreen(
                     FoodLogTotalsMode.entries.forEach { mode ->
                         TrackerChip(
                             selected = totalsPager.currentPage == mode.ordinal,
-                            onClick = { totalsScope.launch { totalsPager.animateScrollToPage(mode.ordinal) } }
+                            onClick = {
+                                // The pager is off screen while compact, so it can't animate there.
+                                if (headerExpanded) totalsScope.launch { totalsPager.animateScrollToPage(mode.ordinal) }
+                                else totalsPager.requestScrollToPage(mode.ordinal)
+                            }
                         ) { Text(mode.label) }
                     }
                     TrackerChip(showNutrients, onClick = { showNutrients = !showNutrients }) { Text("Nutrients") }
@@ -608,6 +633,72 @@ private fun TotalStat(modifier: Modifier, label: String, consumed: Double, goal:
     }
 }
 
+private data class CompactTotal(val label: String, val spokenUnit: String, val consumed: Double, val goal: Double)
+
+// One-line totals for the collapsed header. Same numbers as the expanded page for this mode.
+@Composable
+private fun CompactTotals(mode: FoodLogTotalsMode, totals: List<CompactTotal>, onExpand: () -> Unit) {
+    val hasGoal = totals.any { it.goal > 0.0 }
+    val title = if (hasGoal && mode != FoodLogTotalsMode.Rings) mode.label else "Eaten"
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f).padding(start = Spacing.lg, top = Spacing.sm, bottom = Spacing.sm)) {
+            Text(title, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            FlowRow(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                totals.forEach { total ->
+                    val consumed = total.consumed.roundToInt()
+                    val goal = total.goal.roundToInt()
+                    val left = (total.goal - total.consumed).roundToInt()
+                    val (value, spoken) = when {
+                        mode == FoodLogTotalsMode.Rings -> "$consumed" to "$consumed ${total.spokenUnit} eaten"
+                        // Only call it out when the other totals do have goals and the title says otherwise.
+                        total.goal <= 0.0 -> (if (hasGoal) "$consumed eaten" else "$consumed") to
+                            "$consumed ${total.spokenUnit} eaten"
+                        mode == FoodLogTotalsMode.Logged -> "$consumed/$goal" to "$consumed of $goal ${total.spokenUnit}"
+                        else -> "$left" to "$left ${total.spokenUnit} left"
+                    }
+                    Row(
+                        modifier = Modifier.semantics(mergeDescendants = true) { contentDescription = spoken },
+                        horizontalArrangement = Arrangement.spacedBy(Spacing.xs)
+                    ) {
+                        Text(
+                            total.label,
+                            modifier = Modifier.alignByBaseline(),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Text(
+                            value,
+                            modifier = Modifier.alignByBaseline(),
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
+            }
+        }
+        HeaderToggle(expanded = false, onClick = onExpand)
+    }
+}
+
+@Composable
+private fun HeaderToggle(expanded: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    IconButton(
+        onClick = onClick,
+        modifier = modifier.semantics { stateDescription = if (expanded) "Expanded" else "Collapsed" }
+    ) {
+        Icon(
+            if (expanded) Icons.Filled.KeyboardArrowUp else Icons.Filled.KeyboardArrowDown,
+            contentDescription = if (expanded) "Collapse header" else "Expand header",
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            // Expanded, the button overlaps the totals: sit low, beside the page dots, clear of the bars.
+            modifier = if (expanded) Modifier.padding(top = 20.dp).size(20.dp) else Modifier
+        )
+    }
+}
+
 // The rings view of the totals (cycled to by swiping the totals row): one circular progress ring per
 // macro toward its goal, using a neutral over-goal colour, with the consumed value in the center.
 @Composable
@@ -741,9 +832,11 @@ private fun relativeLabel(d: LocalDate, today: LocalDate): String = when (d) {
 }
 
 // Date header: prev/next arrows around the day label (tap the label to jump back to today) plus a
+// week strip. Collapsed, it is just the arrows and a short date.
 @Composable
 private fun DayNavigator(
     selected: LocalDate,
+    expanded: Boolean,
     weekProgress: (LocalDate) -> Flow<Map<LocalDate, DayCalorieProgress>>,
     onPrev: () -> Unit,
     onNext: () -> Unit,
@@ -761,14 +854,21 @@ private fun DayNavigator(
                     .clickable(onClickLabel = "Go to today", onClick = onToday),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                Text(fullDate(selected), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Text(relativeLabel(selected, today), style = MaterialTheme.typography.headlineSmall)
+                if (expanded) {
+                    Text(fullDate(selected), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(relativeLabel(selected, today), style = MaterialTheme.typography.headlineSmall)
+                } else {
+                    Text(
+                        selected.format(DateTimeFormatter.ofPattern("EEE, MMM d", Locale.getDefault())),
+                        style = MaterialTheme.typography.titleLarge
+                    )
+                }
             }
             IconButton(onClick = onNext) {
                 Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = "Next day")
             }
         }
-        DayStrip(selected, today, weekProgress, onSelect)
+        if (expanded) DayStrip(selected, today, weekProgress, onSelect)
     }
 }
 
