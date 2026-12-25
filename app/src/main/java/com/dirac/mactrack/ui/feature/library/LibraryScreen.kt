@@ -43,6 +43,8 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import com.dirac.mactrack.ui.common.DeleteConfirmation
+import com.dirac.mactrack.ui.common.DeleteRequest
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -91,6 +93,8 @@ fun LibraryScreen(
     modifier: Modifier = Modifier
 ) {
     val viewModel: KitchenViewModel = viewModel(factory = KitchenViewModel.Factory)
+    var pendingDelete by remember { mutableStateOf<DeleteRequest?>(null) }
+    pendingDelete?.let { DeleteConfirmation(it) { pendingDelete = null } }
     val query by viewModel.query.collectAsState()
     val foods by viewModel.foods.collectAsState()
     val meals by viewModel.meals.collectAsState()
@@ -126,19 +130,31 @@ fun LibraryScreen(
             if (showRecipes) {
                 if (tab == 0 && recipes.isNotEmpty()) item { Text("Recipes", style = MaterialTheme.typography.titleMedium) }
                 items(items = recipes, key = { "r_" + it.recipe.id }) { summary ->
-                    RecipeRow(summary = summary, onOpen = { onOpenRecipe(summary.recipe.id) }, onDelete = { viewModel.deleteRecipe(summary.recipe) })
+                    RecipeRow(summary = summary, onOpen = { onOpenRecipe(summary.recipe.id) }) {
+                        pendingDelete = DeleteRequest(summary.recipe.name) {
+                            viewModel.deleteRecipe(summary.recipe)
+                        }
+                    }
                 }
             }
             if (showFoods) {
                 if (tab == 0 && foods.isNotEmpty()) item { Text("Foods", style = MaterialTheme.typography.titleMedium) }
                 items(items = foods, key = { "f_" + it.id }) { food ->
-                    FoodRow(food = food, onOpen = { onOpenFood(food.id) }, onDelete = { viewModel.deleteFood(food) })
+                    FoodRow(food = food, onOpen = { onOpenFood(food.id) }) {
+                        pendingDelete = DeleteRequest(food.name, loadUsage = { viewModel.foodUsage(food.id) }) {
+                            viewModel.deleteFood(food)
+                        }
+                    }
                 }
             }
             if (showMeals) {
                 if (tab == 0 && meals.isNotEmpty()) item { Text("Meals", style = MaterialTheme.typography.titleMedium) }
                 items(items = meals, key = { "m_" + it.template.id }) { summary ->
-                    MealRow(summary = summary, onOpen = { onOpenMeal(summary.template.id) }, onDelete = { viewModel.deleteMeal(summary.template) })
+                    MealRow(summary = summary, onOpen = { onOpenMeal(summary.template.id) }) {
+                        pendingDelete = DeleteRequest(summary.template.name) {
+                            viewModel.deleteMeal(summary.template)
+                        }
+                    }
                 }
             }
             when (tab) {

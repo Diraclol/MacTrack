@@ -34,6 +34,8 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import com.dirac.mactrack.ui.common.DeleteConfirmation
+import com.dirac.mactrack.ui.common.DeleteRequest
 import com.dirac.mactrack.ui.common.NutrientRing
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -82,6 +84,8 @@ fun CreateFoodScreen(
     modifier: Modifier = Modifier
 ) {
     val viewModel: FoodViewModel = viewModel(factory = FoodViewModel.Factory)
+    var pendingDelete by remember { mutableStateOf<DeleteRequest?>(null) }
+    pendingDelete?.let { DeleteConfirmation(it) { pendingDelete = null } }
     val editing by viewModel.editing.collectAsState()
 
     // rememberSaveable so the half-filled form survives a rotation AND the trip out to the barcode
@@ -336,10 +340,14 @@ fun CreateFoodScreen(
                 item { NutrientField(caffeine, { caffeine = it }, "Caffeine (mg)") }
             }
 
-            if (viewModel.isEditing) {
+            editing?.let { saved ->
                 item {
                     Button(
-                        onClick = { viewModel.deleteFood(onSaved) },
+                        onClick = {
+                            pendingDelete = DeleteRequest(saved.name, loadUsage = { viewModel.foodUsage(saved.id) }) {
+                                viewModel.deleteFood(onSaved)
+                            }
+                        },
                         modifier = Modifier.fillMaxWidth(),
                         colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)
                     ) {

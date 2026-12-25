@@ -5,6 +5,7 @@ import androidx.room.Delete
 import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
+import androidx.room.Transaction
 import com.dirac.mactrack.data.entity.FoodItem
 import kotlinx.coroutines.flow.Flow
 
@@ -33,6 +34,34 @@ interface FoodItemDao {
 
     @Query("UPDATE food_items SET emoji = :emoji WHERE id = :id")
     suspend fun setEmoji(id: String, emoji: String?)
+
+    // Match by parent ID so repeated ingredients count once and equal names stay separate.
+    @Query("""
+        SELECT name FROM recipes
+        WHERE id IN (SELECT recipeId FROM recipe_ingredients WHERE foodId = :foodId)
+        ORDER BY name, id
+    """)
+    suspend fun recipesUsing(foodId: String): List<String>
+
+    @Query("""
+        SELECT name FROM meal_templates
+        WHERE id IN (SELECT templateId FROM meal_template_items WHERE foodId = :foodId)
+        ORDER BY name, id
+    """)
+    suspend fun mealsUsing(foodId: String): List<String>
+
+    @Transaction
+    suspend fun deleteWithIngredients(foodItem: FoodItem) {
+        removeRecipeIngredients(foodItem.id)
+        removeMealItems(foodItem.id)
+        delete(foodItem)
+    }
+
+    @Query("DELETE FROM recipe_ingredients WHERE foodId = :foodId")
+    suspend fun removeRecipeIngredients(foodId: String)
+
+    @Query("DELETE FROM meal_template_items WHERE foodId = :foodId")
+    suspend fun removeMealItems(foodId: String)
 
     @Delete
     suspend fun delete(foodItem: FoodItem)

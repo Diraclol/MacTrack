@@ -12,5 +12,9 @@ class FoodRepository(private val foodItemDao: FoodItemDao) {
     suspend fun addFood(foodItem: FoodItem) = foodItemDao.upsert(foodItem)
     suspend fun setFavorite(id: String, favorite: Boolean) = foodItemDao.setFavorite(id, favorite)
     suspend fun setEmoji(id: String, emoji: String?) = foodItemDao.setEmoji(id, emoji)
-    suspend fun deleteFood(foodItem: FoodItem) = foodItemDao.delete(foodItem)
+    suspend fun deleteFood(foodItem: FoodItem) = foodItemDao.deleteWithIngredients(foodItem)
+
+    suspend fun usage(id: String): List<String> =
+        foodItemDao.recipesUsing(id).map { "Recipe: $it" } +
+            foodItemDao.mealsUsing(id).map { "Meal: $it" }
 }

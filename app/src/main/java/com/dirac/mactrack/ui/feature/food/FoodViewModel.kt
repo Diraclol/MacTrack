@@ -85,6 +85,8 @@ class FoodViewModel(
         }
     }
 
+    suspend fun foodUsage(id: String) = repository.usage(id)
+
     fun deleteFood(onDone: () -> Unit) {
         val id = editId ?: return
         viewModelScope.launch {
