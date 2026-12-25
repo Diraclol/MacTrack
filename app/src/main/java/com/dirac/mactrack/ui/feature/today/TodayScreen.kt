@@ -166,6 +166,7 @@ fun TodayScreen(
     val entries by viewModel.todayEntries.collectAsState()
     val goal by viewModel.goal.collectAsState()
     val selectedDate by viewModel.selectedDate.collectAsState()
+    val today by viewModel.today.collectAsState()
     val nutrientOrder by themeViewModel.nutrientOrder.collectAsState()
     val favoriteUnits by themeViewModel.favoriteUnits.collectAsState()
     val showEmptyHours by themeViewModel.showEmptyLogHours.collectAsState()
@@ -229,6 +230,7 @@ fun TodayScreen(
     Column(modifier = modifier.fillMaxSize().padding(Spacing.lg)) {
         DayNavigator(
             selected = selectedDate,
+            today = today,
             expanded = headerExpanded,
             weekProgress = viewModel::weekCalorieProgress,
             onPrev = { viewModel.shiftDay(-1) },
@@ -810,6 +812,7 @@ private fun relativeLabel(d: LocalDate, today: LocalDate): String = when (d) {
 @Composable
 private fun DayNavigator(
     selected: LocalDate,
+    today: LocalDate,
     expanded: Boolean,
     weekProgress: (LocalDate) -> Flow<Map<LocalDate, DayCalorieProgress>>,
     onPrev: () -> Unit,
@@ -817,7 +820,6 @@ private fun DayNavigator(
     onSelect: (LocalDate) -> Unit,
     onToday: () -> Unit
 ) {
-    val today = LocalDate.now()
     Column(verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = onPrev) {
@@ -861,7 +863,7 @@ private fun DayStrip(
     val pageCount = 209            // ~2 years back and forward, in weeks
     val todayPage = 104
     val selectedSunday = selected.with(sunday)
-    val selectedPage = remember(selected) {
+    val selectedPage = remember(selected, anchorSunday) {
         (todayPage + java.time.temporal.ChronoUnit.WEEKS.between(anchorSunday, selectedSunday).toInt())
             .coerceIn(0, pageCount - 1)
     }

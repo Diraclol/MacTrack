@@ -12,9 +12,13 @@ import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.dirac.mactrack.ui.theme.StartScreen
 import com.dirac.mactrack.ui.theme.ThemeViewModel
@@ -40,6 +44,7 @@ import com.dirac.mactrack.ui.feature.recipes.RecipesScreen
 import androidx.navigation.NavType
 import androidx.navigation.navArgument
 import com.dirac.mactrack.MacTrackApplication
+import com.dirac.mactrack.data.session.SelectedDayPolicy
 import com.dirac.mactrack.ui.feature.foodsearch.UnifiedSearchScreen
 import com.dirac.mactrack.ui.feature.foodsearch.FoodDetailScreen
 import com.dirac.mactrack.ui.feature.weight.WeightScreen
@@ -50,10 +55,25 @@ import com.dirac.mactrack.ui.feature.ai.AiSettingsScreen
 import com.dirac.mactrack.ui.feature.scanner.BarcodeScannerScreen
 import com.dirac.mactrack.ui.feature.about.AboutScreen
 import com.dirac.mactrack.ui.feature.streak.FoodLogCalendarScreen
+import kotlinx.coroutines.delay
+import java.time.Duration
+import java.time.LocalTime
 
 private const val FOOD_DETAIL_ROUTE = "food_detail/{source}/{id}?hour={hour}"
 private const val SCANNER_ROUTE = "scanner?hour={hour}"
 private const val AI_ROUTE = "ai?photo={photo}&hour={hour}"
+
+private const val FOOD_SEARCH_ROUTE = "food_search?picker={picker}&hour={hour}"
+
+// Tabs and adds without an hour move on to the new day at midnight. An add aimed at a chosen hour must
+// not: "8 PM" would silently become tomorrow's 8 PM. Any other screen may sit on top of such an add.
+internal fun selectedDayPolicy(route: String?, hour: Int?, source: String?, picker: String?): SelectedDayPolicy = when {
+    route in Destination.entries.map { it.route } || route == AI_ROUTE || route == SCANNER_ROUTE ||
+        (route == FOOD_SEARCH_ROUTE && picker.isNullOrBlank()) ||
+        (route == FOOD_DETAIL_ROUTE && source != "entry") ->
+        if (hour in 0..23) SelectedDayPolicy.KEEP else SelectedDayPolicy.FOLLOW
+    else -> SelectedDayPolicy.WAIT
+}
 
 private fun String.atLogHour(hour: Int?) = if (hour == null) this else "$this?hour=$hour"
 
@@ -65,6 +85,24 @@ fun MacTrackApp() {
     val currentRoute = backStackEntry?.destination?.route?.let { if (it == AI_ROUTE) Destination.AI.route else it }
     val isAiPhotoVisit = currentRoute == Destination.AI.route && backStackEntry?.arguments?.getBoolean("photo") == true
     val app = LocalContext.current.applicationContext as MacTrackApplication
+
+    // Notice a new day while the app is open, on returning to it, and on every screen change.
+    val lifecycleOwner = LocalLifecycleOwner.current
+    LaunchedEffect(backStackEntry, lifecycleOwner) {
+        val entry = backStackEntry ?: return@LaunchedEffect
+        val args = entry.arguments
+        val policy = selectedDayPolicy(
+            entry.destination.route, args?.getInt("hour", -1), args?.getString("source"), args?.getString("picker")
+        )
+        lifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            while (true) {
+                app.logDateStore.refreshToday(policy)
+                // At most a minute, so a changed clock or time zone is noticed too.
+                val untilMidnight = Duration.between(LocalTime.now(), LocalTime.MAX).toMillis() + 1
+                delay(untilMidnight.coerceAtMost(60_000))
+            }
+        }
+    }
 
     val tabRoutes = Destination.entries.map { it.route }
     // Hide the floating nav while the keyboard is open (e.g. the AI chat input) so the input docks
@@ -287,7 +325,7 @@ fun MacTrackApp() {
                 )
             }
             composable(
-                "food_search?picker={picker}&hour={hour}",
+                FOOD_SEARCH_ROUTE,
                 arguments = listOf(
                     navArgument("picker") { type = NavType.StringType; defaultValue = "" },
                     navArgument("hour") { type = NavType.IntType; defaultValue = -1 }

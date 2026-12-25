@@ -51,6 +51,7 @@ class FoodDetailViewModel(
 ) : ViewModel() {
 
     val selectedDate = logDateStore.date
+    val today = logDateStore.today
 
     private var loadedSourceType: String = "unknown"
     private var loadedSourceId: String? = null

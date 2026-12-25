@@ -129,7 +129,8 @@ fun UnifiedSearchScreen(
     val tabs = if (isPicker) listOf("All", "Foods") else TABS
     val searchHour = remember(targetHour) { targetHour ?: LocalTime.now().hour }
     val selectedDate by viewModel.selectedDate.collectAsState()
-    val destination = logDestinationLabel(selectedDate, targetHour)
+    val today by viewModel.today.collectAsState()
+    val destination = logDestinationLabel(selectedDate, targetHour, today)
     val nutrition = if (isPicker) null else {
         val dayNutrition by viewModel.dayNutrition.collectAsState()
         dayNutrition?.takeIf { it.date == selectedDate }

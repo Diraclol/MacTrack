@@ -22,7 +22,7 @@ class LogReviewDialogTest {
 
     @Test
     fun namesTheDayAndHourTheEstimateIsLoggedTo() {
-        val destination = logDestinationLabel(LocalDate.now().minusDays(3), 12)
+        val destination = logDestinationLabel(LocalDate.now().minusDays(3), 12, LocalDate.now())
         ActivityScenario.launch(ComponentActivity::class.java).use { scenario ->
             scenario.onActivity { activity ->
                 activity.setContent {

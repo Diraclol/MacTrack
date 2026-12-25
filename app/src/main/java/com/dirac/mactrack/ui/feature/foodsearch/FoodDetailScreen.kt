@@ -83,6 +83,7 @@ fun FoodDetailScreen(
     val loaded by viewModel.loaded.collectAsState()
     val goal by viewModel.goal.collectAsState()
     val selectedDate by viewModel.selectedDate.collectAsState()
+    val today by viewModel.today.collectAsState()
     val dayEntries by viewModel.dayEntries.collectAsState()
 
     LaunchedEffect(source, id) { viewModel.load(source, id) }
@@ -162,7 +163,7 @@ fun FoodDetailScreen(
                 onBack,
                 modifier = Modifier.padding(horizontal = 16.dp).padding(top = 8.dp),
                 // An entry that is already logged keeps its own day and time, so there is nothing to show.
-                subtitle = if (isEntry) null else logDestinationLabel(selectedDate, targetHour),
+                subtitle = if (isEntry) null else logDestinationLabel(selectedDate, targetHour, today),
                 actions = {
                     // A food can be duplicated into an editable custom copy (near-match labels, or to
                     // tweak an AI-logged item). Recipes are excluded here -- duplicating a recipe into
