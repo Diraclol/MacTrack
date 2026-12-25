@@ -113,6 +113,8 @@ class KitchenViewModel(
 
     fun onQueryChange(q: String) { _query.value = q }
 
+    suspend fun foodUsage(id: String) = foodRepository.usage(id)
+
     fun deleteFood(food: FoodItem) {
         viewModelScope.launch { foodRepository.deleteFood(food) }
     }

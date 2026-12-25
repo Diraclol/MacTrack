@@ -14,6 +14,8 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import com.dirac.mactrack.ui.common.DeleteConfirmation
+import com.dirac.mactrack.ui.common.DeleteRequest
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -50,6 +52,8 @@ fun MealsScreen(
     onSaved: () -> Unit = {}
 ) {
     val viewModel: MealsViewModel = viewModel(factory = MealsViewModel.Factory)
+    var pendingDelete by remember { mutableStateOf<DeleteRequest?>(null) }
+    pendingDelete?.let { DeleteConfirmation(it) { pendingDelete = null } }
     val foods by viewModel.foods.collectAsState()
     val ingredients by viewModel.ingredients.collectAsState()
     val initialName by viewModel.initialName.collectAsState()
@@ -134,10 +138,14 @@ fun MealsScreen(
                 )
             }
 
-            if (viewModel.isEditing) {
+            initialName?.let { saved ->
                 item {
                     Button(
-                        onClick = { viewModel.deleteMeal(onSaved) },
+                        onClick = {
+                            pendingDelete = DeleteRequest(saved) {
+                                viewModel.deleteMeal(onSaved)
+                            }
+                        },
                         modifier = Modifier.fillMaxWidth(),
                         colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)
                     ) {
