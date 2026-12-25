@@ -20,7 +20,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeLeft
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -139,6 +139,8 @@ class TodayScreenTest {
         compose.onNode(hasClickAction() and hasText(targetDate.dayOfMonth.toString())).assertIsSelected()
         compose.onNodeWithText(targetHeader).assertIsDisplayed()
         compose.onNodeWithText(startHeader).assertDoesNotExist()
+        compose.onNodeWithText("No food logged. Search below or show empty hours to choose a time.")
+            .assertIsDisplayed()
     }
 
     @Test
@@ -214,7 +216,12 @@ class TodayScreenTest {
         compose.runOnIdle { assertEquals(8, requestedHour) }
 
         val emptyHoursChip = compose.onNodeWithText("Show empty hours")
-        emptyHoursChip.performScrollTo().performClick()
+        val chip = emptyHoursChip.assertIsDisplayed().fetchSemanticsNode()
+        val screen = compose.onRoot().fetchSemanticsNode().boundsInRoot
+        check(screen.contains(chip.boundsInRoot.center) && chip.boundsInRoot.width == chip.size.width.toFloat()) {
+            "Show empty hours should fit without horizontal scrolling"
+        }
+        emptyHoursChip.performTouchInput { click() }
         emptyHourAdd.assertIsDisplayed().performClick()
         compose.runOnIdle { assertEquals(0, requestedHour) }
         emptyHoursChip.performClick()
