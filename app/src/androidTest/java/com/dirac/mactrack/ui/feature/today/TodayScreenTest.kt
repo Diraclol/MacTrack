@@ -23,6 +23,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeLeft
+import androidx.compose.ui.test.swipeRight
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.room.Room
 import androidx.test.core.app.ActivityScenario
@@ -244,6 +245,62 @@ class TodayScreenTest {
         compose.onNodeWithText("250/2100").assertDoesNotExist()
         compose.onNodeWithText("Remaining").performClick()
         compose.onNodeWithText("1850 left").assertIsDisplayed()
+    }
+
+    @Test
+    fun collapsedHeaderKeepsDateTotalsAndHourControls() {
+        val nextDate = startDate.plusDays(1)
+        val shortFormat = DateTimeFormatter.ofPattern("EEE, MMM d", Locale.getDefault())
+        val fullFormat = DateTimeFormatter.ofPattern("EEEE, MMMM d", Locale.getDefault())
+        waitForText("1850 left")
+        val expandedTop = compose.onNodeWithText("8 AM").fetchSemanticsNode().boundsInRoot.top
+
+        compose.onNodeWithContentDescription("Collapse header").performClick()
+        compose.onNodeWithTag("foodLogTotalsPager").assertDoesNotExist()
+        compose.onNode(hasClickAction() and hasText(nextDate.dayOfMonth.toString())).assertDoesNotExist()
+        compose.onNodeWithText(startDate.format(shortFormat)).assertIsDisplayed()
+        compose.onNodeWithContentDescription("1850 calories left").assertIsDisplayed()
+        compose.onNodeWithContentDescription("100 grams protein left").assertIsDisplayed()
+        runBlocking {
+            val yogurt = requireNotNull(database.mealEntryDao().getById("test-yogurt"))
+            database.mealEntryDao().insert(yogurt.copy(id = "test-feast", foodName = "Feast", calories = 2000.0, proteinG = 0.0))
+        }
+        waitForText("-150")
+        compose.onNodeWithContentDescription("-150 calories left").assertIsDisplayed()
+        check(compose.onNodeWithText("8 AM").fetchSemanticsNode().boundsInRoot.top < expandedTop)
+        compose.onNodeWithContentDescription("Add food at 8 AM").performClick()
+        compose.runOnIdle { assertEquals(8, requestedHour) }
+
+        // The day chosen while collapsed is the one shown after expanding again.
+        compose.onNodeWithContentDescription("Next day").performClick()
+        compose.onNodeWithText(nextDate.format(shortFormat)).assertIsDisplayed()
+        compose.onNodeWithContentDescription("Expand header").performClick()
+        compose.onNodeWithText(nextDate.format(fullFormat).uppercase()).assertIsDisplayed()
+        compose.onNode(hasClickAction() and hasText(nextDate.dayOfMonth.toString())).assertIsSelected()
+    }
+
+    @Test
+    fun totalsModeChangedWhileCollapsedIsSavedAndRestored() {
+        waitForText("1850 left")
+        compose.onNodeWithContentDescription("Collapse header").performClick()
+        compose.onNodeWithText("Logged").performClick()
+        compose.onNodeWithContentDescription("250 of 2100 calories").assertIsDisplayed()
+        compose.onNodeWithText("Rings").performClick()
+        compose.onNodeWithText("Rings").assertIsSelected()
+        compose.onNodeWithText("Eaten").assertIsDisplayed()
+        compose.onNodeWithContentDescription("45 grams protein eaten").assertIsDisplayed()
+        compose.runOnIdle {
+            assertEquals(FoodLogTotalsMode.Rings, ThemeRepository(settingsContext).foodLogTotalsMode.value)
+        }
+        compose.onNodeWithContentDescription("Expand header").performClick()
+        compose.onNodeWithText("Rings").assertIsSelected()
+        compose.onNodeWithText("45").assertIsDisplayed()
+        compose.onNodeWithTag("foodLogTotalsPager").performTouchInput { swipeRight() }
+        compose.onNodeWithText("250/2100").assertIsDisplayed()
+    }
+
+    private fun waitForText(text: String) = compose.waitUntil(timeoutMillis = 10_000) {
+        compose.onAllNodesWithText(text).fetchSemanticsNodes().isNotEmpty()
     }
 
     @Test
