@@ -7,6 +7,7 @@ import com.dirac.mactrack.data.food.PortionUnit
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Test
+import java.time.LocalDate
 
 class CartTest {
     @Test
@@ -49,7 +50,7 @@ class CartTest {
 
     @Test
     fun editingOneQueuedItemByGramsPreservesDuplicateAndProvenance() {
-        val cart = CartRepository()
+        val cart = CartRepository().forDay(LocalDate.of(2026, 5, 1))
         val serving = PortionUnit("serving", Nutrients.ZERO.copy(kcal = 160.0), 80.0)
         val gram = PortionUnit("g", Nutrients.ZERO.copy(kcal = 2.0), 1.0)
         val detail = FoodDetail("Rice", listOf(serving, gram), "serving", 1.0)

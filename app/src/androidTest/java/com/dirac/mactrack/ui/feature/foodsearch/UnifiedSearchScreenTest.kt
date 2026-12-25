@@ -18,6 +18,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
+import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.room.Room
 import androidx.test.core.app.ActivityScenario
@@ -28,6 +29,7 @@ import com.dirac.mactrack.data.builder.IngredientBuilderRepository
 import com.dirac.mactrack.data.cart.CartRepository
 import com.dirac.mactrack.data.cart.toCartItem
 import com.dirac.mactrack.data.cnf.CnfRepository
+import com.dirac.mactrack.data.entity.FoodItem
 import com.dirac.mactrack.data.entity.Goal
 import com.dirac.mactrack.data.entity.MealEntry
 import com.dirac.mactrack.data.off.OpenFoodFactsRepository
@@ -37,6 +39,7 @@ import com.dirac.mactrack.data.repository.MealEntryRepository
 import com.dirac.mactrack.data.repository.MealTemplateRepository
 import com.dirac.mactrack.data.repository.RecipeRepository
 import com.dirac.mactrack.data.session.LogDateStore
+import com.dirac.mactrack.data.session.SelectedDayPolicy
 import com.dirac.mactrack.ui.common.logDestinationLabel
 import com.dirac.mactrack.ui.theme.MacTrackTheme
 import kotlinx.coroutines.runBlocking
@@ -106,15 +109,15 @@ class UnifiedSearchScreenTest {
                 compose.onNodeWithText(destination).assertIsDisplayed()
                 compose.onNodeWithContentDescription("Log 0 staged entries").assertIsNotEnabled()
                 val item = existing.toCartItem()
-                compose.runOnIdle { cart.add(item) }
+                compose.runOnIdle { cart.forDay(date).add(item) }
                 compose.onNodeWithText("1 staged").assertIsDisplayed()
                 compose.onNodeWithContentDescription("Choose food photo for AI").assertIsDisplayed().performClick()
                 assertEquals(1, photoRequests.get())
-                assertEquals(item.id, cart.items.value.single().id)
+                assertEquals(item.id, cart.forDay(date).items.value.single().id)
                 compose.onNodeWithText("1850 kcal left").assertIsDisplayed()
                 val second = existing.copy(foodName = "Pasta", calories = 1700.0, proteinG = 5.0,
                     carbG = 220.0, fatG = 2.0).toCartItem()
-                compose.runOnIdle { cart.add(second) }
+                compose.runOnIdle { cart.forDay(date).add(second) }
                 compose.onNodeWithText("2 queued · Review").performClick()
                 compose.onNode(hasText(destination) and hasAnyAncestor(isDialog())).assertIsDisplayed()
                 compose.onNodeWithText("1600 kcal left").assertIsDisplayed()
@@ -139,7 +142,7 @@ class UnifiedSearchScreenTest {
                 assertEquals(1.0 / 7.0, saved.amount, 0.0)
                 assertEquals(saved.amount, saved.quantity, 0.0)
                 assertEquals(250.0 / 7.0, saved.calories, 1e-12)
-                assertEquals(emptyList<Any>(), cart.items.value)
+                assertEquals(emptyList<Any>(), cart.forDay(date).items.value)
             }
         } finally {
             database.close()
@@ -180,7 +183,7 @@ class UnifiedSearchScreenTest {
                 }
                 compose.onNodeWithText("Go-to foods").assertIsDisplayed()
                 compose.onNodeWithContentDescription("Add Oats to cart").performClick()
-                assertEquals(1.5, cart.items.value.single().amount, 0.0)
+                assertEquals(1.5, cart.forDay(date).items.value.single().amount, 0.0)
                 compose.onNode(hasSetTextAction()).performTextInput("zz")
                 compose.onNodeWithText("Go-to foods").assertDoesNotExist()
             }
@@ -228,6 +231,90 @@ class UnifiedSearchScreenTest {
                 }
                 assertEquals(1250.0, saved.calories, 0.0)
                 assertEquals(12.5, saved.proteinG, 0.0)
+            }
+        } finally {
+            database.close()
+        }
+    }
+
+    @Test
+    fun stagedFoodCannotBeLoggedSilentlyOnAnotherDay() {
+        val firstDay = LocalDate.of(2026, 5, 1)
+        var today = firstDay
+        val dateStore = LogDateStore { today }
+        val logged = AtomicBoolean(false)
+        val cart = CartRepository()
+        val food = MealEntry(
+            date = firstDay.minusDays(2).toString(), timeMinutes = 720, foodName = "Oats",
+            amount = 1.0, calories = 250.0, proteinG = 8.0, carbG = 42.0, fatG = 5.0,
+            sourceType = "custom", sourceId = "oats", unitLabel = "bowl"
+        )
+        val database = Room.inMemoryDatabaseBuilder(ApplicationProvider.getApplicationContext(), AppDatabase::class.java).build()
+        try {
+            ActivityScenario.launch(ComponentActivity::class.java).use { scenario ->
+                launchSearch(scenario, database, cart, dateStore, onLogged = { logged.set(true) }, targetHour = null)
+                compose.waitForIdle()
+                lateinit var vm: UnifiedSearchViewModel
+                scenario.onActivity { activity ->
+                    vm = ViewModelProvider(activity)[UnifiedSearchViewModel::class.java]
+                    vm.addRecentToCart(food)
+                }
+                compose.onNodeWithText("1 staged").assertIsDisplayed()
+                compose.runOnIdle {
+                    today = firstDay.plusDays(1)
+                    dateStore.refreshToday(SelectedDayPolicy.FOLLOW)
+                    vm.logCart(today, null, {}, { error("Log failed") })
+                }
+                compose.onNodeWithContentDescription("Log 0 staged entries").assertIsNotEnabled()
+                runBlocking { assertEquals(emptyList<MealEntry>(), database.mealEntryDao().getAllOnce()) }
+
+                compose.runOnIdle { vm.addRecentToCart(food.copy(foodName = "Toast")) }
+                compose.onNodeWithContentDescription("Log 1 staged entry").performClick()
+                compose.waitUntil(10_000) { logged.get() }
+                val saved = runBlocking { database.mealEntryDao().getAllOnce().single() }
+                assertEquals("Toast", saved.foodName)
+                assertEquals(today.toString(), saved.date)
+
+                compose.runOnIdle { dateStore.set(firstDay) }
+                compose.onNodeWithText("1 staged").assertIsDisplayed()
+                assertEquals("Oats", cart.forDay(firstDay).items.value.single().name)
+                compose.runOnIdle {
+                    dateStore.set(today)
+                    vm.addRecentToCart(food.copy(foodName = "Coffee"))
+                    vm.discardCart(today)
+                }
+                assertEquals(emptyList<Any>(), cart.forDay(today).items.value)
+                assertEquals("Oats", cart.forDay(firstDay).items.value.single().name)
+            }
+        } finally {
+            database.close()
+        }
+    }
+
+    @Test
+    fun pendingLookupStaysOnOriginalDayWhenOtherDayIsDiscarded() {
+        val day = LocalDate.of(2026, 5, 1)
+        val dateStore = LogDateStore { day }
+        val cart = CartRepository()
+        val database = Room.inMemoryDatabaseBuilder(ApplicationProvider.getApplicationContext(), AppDatabase::class.java).build()
+        try {
+            val food = FoodItem(name = "Rice", calories = 160.0, proteinG = 3.0, carbG = 35.0, fatG = 1.0)
+            runBlocking { database.foodItemDao().upsert(food) }
+            ActivityScenario.launch(ComponentActivity::class.java).use { scenario ->
+                launchSearch(scenario, database, cart, dateStore)
+                compose.waitForIdle()
+                scenario.onActivity { activity ->
+                    val vm = ViewModelProvider(activity)[UnifiedSearchViewModel::class.java]
+                    // The lookup returns to the main thread only after this block finishes.
+                    vm.addToCart("custom", food.id)
+                    dateStore.set(day.plusDays(1))
+                    vm.discardCart(dateStore.current())
+                }
+                compose.waitUntil(10_000) { cart.forDay(day).items.value.isNotEmpty() }
+                assertEquals("Rice", cart.forDay(day).items.value.single().name)
+                compose.onNodeWithContentDescription("Log 0 staged entries").assertIsNotEnabled()
+                compose.runOnIdle { dateStore.set(day) }
+                compose.onNodeWithText("1 staged").assertIsDisplayed()
             }
         } finally {
             database.close()
