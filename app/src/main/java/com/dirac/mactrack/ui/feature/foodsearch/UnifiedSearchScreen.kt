@@ -58,6 +58,8 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -131,7 +133,8 @@ fun UnifiedSearchScreen(
         dayNutrition?.takeIf { it.date == date }
     }
 
-    var tab by remember { mutableStateOf(0) }
+    var tab by rememberSaveable { mutableStateOf(0) }
+    val quickAddState = rememberSaveableStateHolder()
     var showDiscardDialog by remember { mutableStateOf(false) }
     var showCreate by remember { mutableStateOf(false) }
     var showQueue by remember { mutableStateOf(false) }
@@ -220,7 +223,9 @@ fun UnifiedSearchScreen(
                 1 -> FoodsTab(savedFoods, onOpenFood, viewModel, isPicker)
                 2 -> MealsTab(query, templates, viewModel)
                 3 -> RecipesTab(query, recipes, onOpenFood)
-                else -> QuickAddTab(viewModel, targetHour, onLoggedCart)
+                else -> quickAddState.SaveableStateProvider("quick-add") {
+                    QuickAddTab(viewModel, targetHour, onLoggedCart)
+                }
             }
         }
 
@@ -588,11 +593,11 @@ private fun RecipesTab(
 
 @Composable
 private fun QuickAddTab(viewModel: UnifiedSearchViewModel, targetHour: Int?, onDone: () -> Unit) {
-    var name by remember { mutableStateOf("") }
-    var calories by remember { mutableStateOf("") }
-    var protein by remember { mutableStateOf("") }
-    var carb by remember { mutableStateOf("") }
-    var fat by remember { mutableStateOf("") }
+    var name by rememberSaveable { mutableStateOf("") }
+    var calories by rememberSaveable { mutableStateOf("") }
+    var protein by rememberSaveable { mutableStateOf("") }
+    var carb by rememberSaveable { mutableStateOf("") }
+    var fat by rememberSaveable { mutableStateOf("") }
 
     val p = protein.toDoubleOrNull() ?: 0.0
     val c = carb.toDoubleOrNull() ?: 0.0
