@@ -5,6 +5,11 @@ keep your data on your own device. Offline by default, single user, no account, 
 
 Package: `com.dirac.mactrack` · Status: active development (pre-1.0).
 
+## Download
+
+Get the latest signed APK from the [releases page](https://github.com/Diraclol/MacTrack/releases/latest).
+Requires Android 8.0 or newer.
+
 ## Screenshots
 
 <table align="center">
