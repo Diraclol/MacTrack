@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.fillMaxSize
@@ -283,8 +284,8 @@ fun TodayScreen(
 
         LazyColumn(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
             item {
-                Row(
-                    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                FlowRow(
+                    modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(Spacing.small)
                 ) {
                     FoodLogTotalsMode.entries.forEach { mode ->
@@ -313,7 +314,8 @@ fun TodayScreen(
             if (byHour.isEmpty()) {
                 item {
                     Text(
-                        "No food logged yet today. Search below to add something.",
+                        if (showEmptyHours) "No food logged. Tap + beside an hour to add food."
+                        else "No food logged. Search below or show empty hours to choose a time.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
