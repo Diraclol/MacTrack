@@ -5,7 +5,9 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.dirac.mactrack.data.AppDatabase
 import com.dirac.mactrack.data.cnf.CnfRepository
+import com.dirac.mactrack.data.entity.FoodItem
 import com.dirac.mactrack.data.entity.MealEntry
+import com.dirac.mactrack.data.food.entryFoodDetail
 import com.dirac.mactrack.data.food.mealEntryDetail
 import com.dirac.mactrack.data.repository.FoodRepository
 import com.dirac.mactrack.data.repository.GoalRepository
@@ -35,6 +37,31 @@ class MealLogViewModelTest {
     @Test
     fun changingTheQuantityRescalesCaffeine() = editCoffee { viewModel ->
         viewModel.updateEntryQuantity(coffee, 1.0)
+    }
+
+    // Logged as 2 x 30 g servings at 100 cal each. The food is later corrected to 500 cal per 50 g.
+    @Test
+    fun editingAnOldEntryKeepsTheNutritionSavedWhenItWasLogged() = runBlocking {
+        val database = Room.inMemoryDatabaseBuilder(ApplicationProvider.getApplicationContext(), AppDatabase::class.java).build()
+        try {
+            val foods = FoodRepository(database.foodItemDao())
+            val food = FoodItem(id = "bar", name = "Bar", calories = 100.0, proteinG = 10.0, carbG = 10.0, fatG = 2.0,
+                servingSize = 30.0, servingUnit = "g")
+            val entry = MealEntry(id = "bar-entry", date = "2026-05-01", timeMinutes = 8 * 60, foodName = "Bar",
+                amount = 2.0, quantity = 60.0, unit = "g", calories = 200.0, proteinG = 20.0, carbG = 20.0, fatG = 4.0,
+                sourceType = "custom", sourceId = "bar", unitLabel = "serving")
+            foods.addFood(food.copy(calories = 500.0, servingSize = 50.0))
+
+            val detail = entryFoodDetail(entry, CnfRepository(ApplicationProvider.getApplicationContext()), foods)
+            fun calories(label: String, amount: Double) =
+                detail.units.single { it.label == label }.per.kcal * amount
+            assertEquals(listOf("serving", "g"), detail.units.map { it.label })
+            assertEquals(200.0, calories("serving", 2.0), 1e-9)
+            assertEquals(300.0, calories("serving", 3.0), 1e-9)
+            assertEquals(200.0, calories("g", 60.0), 1e-9)
+        } finally {
+            database.close()
+        }
     }
 
     private fun editCoffee(edit: (MealLogViewModel) -> Unit) = runBlocking {
