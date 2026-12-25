@@ -12,12 +12,11 @@ internal fun hourLabel(hour: Int): String {
 
 // Says where a new food will be logged, e.g. "Today, Dec 25 · 3 PM". Without a chosen hour the entry
 // takes the clock time when Log is tapped, so this says "Current time" instead of naming an hour that
-// could be out of date by then. The date is always spelled out, so the label is still correct if the
-// screen stays open past midnight.
+// could be out of date by then. The date is always spelled out next to "Today" or "Yesterday".
 internal fun logDestinationLabel(
     date: LocalDate,
     hour: Int?,
-    today: LocalDate = LocalDate.now(),
+    today: LocalDate,
     locale: Locale = Locale.getDefault()
 ): String {
     fun format(pattern: String) = date.format(DateTimeFormatter.ofPattern(pattern, locale))

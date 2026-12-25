@@ -101,7 +101,7 @@ class UnifiedSearchScreenTest {
                 compose.waitUntil(timeoutMillis = 10_000) {
                     compose.onAllNodesWithText("1850 kcal left").fetchSemanticsNodes().isNotEmpty()
                 }
-                val destination = logDestinationLabel(date, 12)
+                val destination = logDestinationLabel(date, 12, dateStore.today.value)
                 compose.onNodeWithText(destination).assertIsDisplayed()
                 compose.onNodeWithContentDescription("Log 0 staged entries").assertIsNotEnabled()
                 val item = existing.toCartItem()
@@ -191,7 +191,7 @@ class UnifiedSearchScreenTest {
     @Test
     fun missingHourSaysCurrentTimeAndIngredientPickerHasNoDestination() {
         val dateStore = LogDateStore().apply { set(LocalDate.of(2026, 5, 1)) }
-        val expected = logDestinationLabel(dateStore.current(), null)
+        val expected = logDestinationLabel(dateStore.current(), null, dateStore.today.value)
         val database = Room.inMemoryDatabaseBuilder(ApplicationProvider.getApplicationContext(), AppDatabase::class.java).build()
         try {
             ActivityScenario.launch(ComponentActivity::class.java).use { scenario ->

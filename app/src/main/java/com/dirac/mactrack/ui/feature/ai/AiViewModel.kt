@@ -102,6 +102,7 @@ class AiViewModel(
 ) : ViewModel() {
 
     val selectedDate = logDateStore.date
+    val today = logDateStore.today
 
     private val _messages = MutableStateFlow<List<UiMessage>>(emptyList())
     val messages: StateFlow<List<UiMessage>> = _messages.asStateFlow()

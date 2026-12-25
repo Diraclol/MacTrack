@@ -49,6 +49,7 @@ class MealLogViewModel(
 
     // The day the log is viewing (and logging to). Shared so the add flow lands entries here.
     val selectedDate: StateFlow<LocalDate> = logDateStore.date
+    val today: StateFlow<LocalDate> = logDateStore.today
 
     @OptIn(ExperimentalCoroutinesApi::class)
     val todayEntries: StateFlow<List<MealEntry>> = logDateStore.date

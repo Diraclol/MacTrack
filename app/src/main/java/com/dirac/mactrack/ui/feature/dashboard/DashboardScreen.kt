@@ -85,6 +85,7 @@ fun DashboardScreen(
     val avatarPhoto by themeViewModel.avatarPhotoPath.collectAsState()
     val weeklyIntake by viewModel.weeklyIntake.collectAsState()
     val todayEntries by viewModel.todayEntries.collectAsState()
+    val today by viewModel.today.collectAsState()
     val weeklyNutrientAvg by viewModel.weeklyNutrientAvg.collectAsState()
     val loggedDates by viewModel.loggedDates.collectAsState()
     val weights by viewModel.weights.collectAsState()
@@ -97,7 +98,6 @@ fun DashboardScreen(
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         item {
-            val today = LocalDate.now()
             val dateLabel = "${today.dayOfWeek.getDisplayName(TextStyle.FULL, Locale.getDefault())}, " +
                     "${today.month.getDisplayName(TextStyle.FULL, Locale.getDefault())} ${today.dayOfMonth}"
             ScreenHeading("Dashboard", subtitle = dateLabel) {
@@ -137,7 +137,7 @@ fun DashboardScreen(
             when (section) {
                 DashboardSection.WeeklyIntake -> WeeklyIntakeCard(days = weeklyIntake, onOpenTrends = onOpenTrends)
                 DashboardSection.Nutrients -> NutrientCard(avg = weeklyNutrientAvg, onOpenNutrient = onOpenNutrient)
-                DashboardSection.FoodLogging -> FoodStreakCard(loggedDates = loggedDates.toSet(), onClick = onOpenStreak)
+                DashboardSection.FoodLogging -> FoodStreakCard(today = today, loggedDates = loggedDates.toSet(), onClick = onOpenStreak)
                 DashboardSection.Weight -> WeightTrendCard(weights = weights, onClick = onOpenWeight)
             }
         }
@@ -190,7 +190,7 @@ private fun NutrientCard(avg: NutrientAvg, onOpenNutrient: (String) -> Unit) {
 }
 
 @Composable
-private fun FoodStreakCard(loggedDates: Set<String>, onClick: () -> Unit) {
+private fun FoodStreakCard(today: LocalDate, loggedDates: Set<String>, onClick: () -> Unit) {
     Card(modifier = Modifier.fillMaxWidth()) {
         Column(
             modifier = Modifier.fillMaxWidth().padding(14.dp),
@@ -198,7 +198,6 @@ private fun FoodStreakCard(loggedDates: Set<String>, onClick: () -> Unit) {
         ) {
             DashboardSectionHeader("Food Logging", "See all food logging days", onClick)
             Text("Last 30 days", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            val today = LocalDate.now()
             val days = (0 until 30).map { today.minusDays((29 - it).toLong()).toString() }
             val filled = MaterialTheme.colorScheme.primary
             val empty = MaterialTheme.colorScheme.surfaceVariant

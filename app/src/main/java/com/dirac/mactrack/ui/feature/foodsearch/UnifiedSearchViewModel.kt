@@ -118,6 +118,7 @@ class UnifiedSearchViewModel(
 
     val cartItems = cartRepository.items
     val selectedDate = logDateStore.date
+    val today = logDateStore.today
 
     @OptIn(ExperimentalCoroutinesApi::class)
     internal val dayNutrition: StateFlow<SearchDayNutrition?> = selectedDate.flatMapLatest { date ->

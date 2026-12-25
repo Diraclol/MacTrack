@@ -16,7 +16,9 @@ import com.dirac.mactrack.data.repository.MealEntryRepository
 import com.dirac.mactrack.data.repository.WeightRepository
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import java.time.LocalDate
@@ -35,40 +37,49 @@ data class NutrientAvg(
 class DashboardViewModel(
     goalRepository: GoalRepository,
     mealEntryRepository: MealEntryRepository,
-    weightRepository: WeightRepository
+    weightRepository: WeightRepository,
+    val today: StateFlow<LocalDate>
 ) : ViewModel() {
 
     // All weigh-ins (oldest -> newest), for the optional dashboard weight-trend card.
     val weights: StateFlow<List<WeightEntry>> = weightRepository.getAllWeights()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
-    private val todayDate = LocalDate.now()
-    private val today: String = todayDate.toString()
-    private val since: String = todayDate.minusDays(29).toString()
-    private val week = List(7) { todayDate.minusDays(6L - it) }
+    // Everything below is keyed on `today`, so the dashboard moves on when a new day starts.
+    @OptIn(ExperimentalCoroutinesApi::class)
     internal val weeklyIntake: StateFlow<List<DashboardIntakeDay>> =
-        combine(
-            mealEntryRepository.getDailyTotals(week.first().toString(), todayDate.plusDays(1).toString()),
-            combine(week.map(goalRepository::getGoalForDate)) { it.toList() }
-        ) { totals, goals ->
-            val intakeByDate = totals.associateBy { it.date }
-            week.mapIndexed { index, date -> DashboardIntakeDay(date, intakeByDate[date.toString()], goals[index]) }
+        today.flatMapLatest { today ->
+            val week = List(7) { today.minusDays(6L - it) }
+            combine(
+                mealEntryRepository.getDailyTotals(week.first().toString(), today.plusDays(1).toString()),
+                combine(week.map(goalRepository::getGoalForDate)) { it.toList() }
+            ) { totals, goals ->
+                val intakeByDate = totals.associateBy { it.date }
+                week.mapIndexed { index, date -> DashboardIntakeDay(date, intakeByDate[date.toString()], goals[index]) }
+            }
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     val goal: StateFlow<Goal?> = goalRepository.getLatestGoal()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
 
-    val todayEntries: StateFlow<List<MealEntry>> = mealEntryRepository.getEntriesForDate(today)
+    @OptIn(ExperimentalCoroutinesApi::class)
+    val todayEntries: StateFlow<List<MealEntry>> = today
+        .flatMapLatest { mealEntryRepository.getEntriesForDate(it.toString()) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
-    val loggedDates: StateFlow<List<String>> = mealEntryRepository.getLoggedDates(since)
+    @OptIn(ExperimentalCoroutinesApi::class)
+    val loggedDates: StateFlow<List<String>> = today
+        .flatMapLatest { mealEntryRepository.getLoggedDates(it.minusDays(29).toString()) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     // Micronutrient 7-day average. getDailyTotals only sums cals/macros, so this reads the raw
     // entries since 6 days ago and averages per logged day (a day is a query, not a stored total).
+    @OptIn(ExperimentalCoroutinesApi::class)
     val weeklyNutrientAvg: StateFlow<NutrientAvg> =
-        mealEntryRepository.getEntriesSince(LocalDate.now().minusDays(6).toString())
-            .map { history ->
+        today.flatMapLatest { today ->
+            mealEntryRepository.getEntriesSince(today.minusDays(6).toString()).map { it to today.toString() }
+        }
+            .map { (history, today) ->
                 val entries = history.filter { it.date <= today }
                 val byDay = entries.groupBy { it.date }
                 val n = byDay.size.coerceAtLeast(1)
@@ -86,7 +97,7 @@ class DashboardViewModel(
         val Factory: ViewModelProvider.Factory = viewModelFactory {
             initializer {
                 val app = this[APPLICATION_KEY] as MacTrackApplication
-                DashboardViewModel(app.goalRepository, app.mealEntryRepository, app.weightRepository)
+                DashboardViewModel(app.goalRepository, app.mealEntryRepository, app.weightRepository, app.logDateStore.today)
             }
         }
     }

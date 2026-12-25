@@ -90,6 +90,7 @@ fun AiScreen(
     val photoMode by vm.photoMode.collectAsState()
     val menuGoal by vm.menuGoal.collectAsState()
     val selectedDate by vm.selectedDate.collectAsState()
+    val today by vm.today.collectAsState()
 
     var input by rememberSaveable { mutableStateOf("") }
     var review by remember { mutableStateOf<MacroParser.Estimate?>(null) }
@@ -239,7 +240,7 @@ fun AiScreen(
     if (currentReview != null) {
         LogReviewDialog(
             estimate = currentReview,
-            destination = logDestinationLabel(selectedDate, targetHour),
+            destination = logDestinationLabel(selectedDate, targetHour, today),
             onDismiss = { review = null },
             onConfirm = { name, cal, p, c, f ->
                 vm.logEstimate(name, cal, p, c, f, targetHour) {

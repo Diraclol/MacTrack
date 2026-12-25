@@ -28,6 +28,8 @@ import com.dirac.mactrack.data.repository.GoalRepository
 import com.dirac.mactrack.data.repository.MealEntryRepository
 import com.dirac.mactrack.data.repository.ThemeRepository
 import com.dirac.mactrack.data.repository.WeightRepository
+import com.dirac.mactrack.data.session.LogDateStore
+import com.dirac.mactrack.data.session.SelectedDayPolicy
 import com.dirac.mactrack.ui.theme.MacTrackTheme
 import com.dirac.mactrack.ui.theme.DashboardSection
 import com.dirac.mactrack.ui.theme.ThemeViewModel
@@ -134,11 +136,44 @@ class DashboardScreenTest {
         }
     }
 
+    @Test
+    fun todayCardMovesOnWhenANewDayStarts() {
+        val firstDay = LocalDate.now().minusDays(1)
+        var clock = firstDay
+        val dates = LogDateStore { clock }
+        val settings = resetSettings()
+        val database = Room.inMemoryDatabaseBuilder(context, AppDatabase::class.java).build()
+        try {
+            runBlocking {
+                val entry = MealEntry(date = firstDay.toString(), timeMinutes = 12 * 60, foodName = "Dinner",
+                    amount = 1.0, calories = 1900.0, proteinG = 0.0, carbG = 0.0, fatG = 0.0)
+                database.mealEntryDao().insertAll(listOf(
+                    entry, entry.copy(id = "breakfast", date = firstDay.plusDays(1).toString(), calories = 310.0)
+                ))
+            }
+            ActivityScenario.launch(ComponentActivity::class.java).use { scenario ->
+                launchDashboard(scenario, database, settings, dates = dates)
+                compose.waitUntil(timeoutMillis = 10_000) {
+                    compose.onAllNodesWithText("1900 cal").fetchSemanticsNodes().isNotEmpty()
+                }
+                clock = firstDay.plusDays(1)
+                compose.runOnIdle { dates.refreshToday(SelectedDayPolicy.FOLLOW) }
+                compose.waitUntil(timeoutMillis = 10_000) {
+                    compose.onAllNodesWithText("310 cal").fetchSemanticsNodes().isNotEmpty()
+                }
+                compose.onNodeWithText("1900 cal").assertDoesNotExist()
+            }
+        } finally {
+            database.close()
+        }
+    }
+
     private fun launchDashboard(
         scenario: ActivityScenario<ComponentActivity>,
         database: AppDatabase,
         settings: ThemeRepository,
-        onOpenStreak: () -> Unit = {}
+        onOpenStreak: () -> Unit = {},
+        dates: LogDateStore = LogDateStore()
     ) {
         scenario.onActivity { activity ->
             activity.setContent {
@@ -146,7 +181,7 @@ class DashboardScreenTest {
                 viewModel<DashboardViewModel> {
                     DashboardViewModel(
                         GoalRepository(database.goalDao()), MealEntryRepository(database.mealEntryDao()),
-                        WeightRepository(database.weightEntryDao())
+                        WeightRepository(database.weightEntryDao()), dates.today
                     )
                 }
                 MacTrackTheme { DashboardScreen(onOpenStreak = onOpenStreak) }
