@@ -15,7 +15,10 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import java.time.LocalDate
 
-class WeightViewModel(private val repository: WeightRepository) : ViewModel() {
+class WeightViewModel(
+    private val repository: WeightRepository,
+    val today: StateFlow<LocalDate>
+) : ViewModel() {
 
     val weights: StateFlow<List<WeightEntry>> = repository.getAllWeights()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
@@ -42,7 +45,7 @@ class WeightViewModel(private val repository: WeightRepository) : ViewModel() {
         val Factory: ViewModelProvider.Factory = viewModelFactory {
             initializer {
                 val app = this[APPLICATION_KEY] as MacTrackApplication
-                WeightViewModel(app.weightRepository)
+                WeightViewModel(app.weightRepository, app.logDateStore.today)
             }
         }
     }

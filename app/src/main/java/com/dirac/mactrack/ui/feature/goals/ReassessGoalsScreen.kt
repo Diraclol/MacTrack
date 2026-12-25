@@ -23,6 +23,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import com.dirac.mactrack.data.entity.isValidWeightKg
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -128,6 +129,12 @@ private fun AlgoReassess(
     val p = profile
     if (p == null) {
         Text("Complete onboarding first so we have your height, weight, and age.")
+        TextButton(onClick = onSwitch) { Text("Use custom instead") }
+        return
+    }
+
+    if (!isValidWeightKg(p.weightKg)) {
+        Text("Log a weight between 20 and 500 kg before recalculating your goals.")
         TextButton(onClick = onSwitch) { Text("Use custom instead") }
         return
     }

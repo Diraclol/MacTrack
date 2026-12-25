@@ -24,6 +24,8 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import com.dirac.mactrack.ui.common.parseNumber
+import com.dirac.mactrack.ui.common.parseWeightKg
+import com.dirac.mactrack.ui.common.WEIGHT_ERROR
 import com.dirac.mactrack.ui.common.isBadNumber
 import com.dirac.mactrack.ui.common.numberError
 import com.dirac.mactrack.ui.common.ScreenHeading
@@ -125,7 +127,7 @@ fun OnboardingScreen(modifier: Modifier = Modifier) {
 
     val ageVal = age.toIntOrNull()
     val heightVal = parseNumber(height, grouping = false)
-    val weightVal = parseNumber(weight, grouping = false)
+    val weightVal = parseWeightKg(weight)
     val bmr = if (ageVal != null && weightVal != null && heightVal != null)
         mifflinStJeorBmr(sex, weightVal, heightVal, ageVal) else null
     val tdeeVal = bmr?.let { tdee(it, activity) }
@@ -136,7 +138,7 @@ fun OnboardingScreen(modifier: Modifier = Modifier) {
     fun canAdvance(): Boolean = when (step) {
         1 -> ageVal != null && ageVal in 10..100
         2 -> heightVal != null && heightVal > 0
-        3 -> weightVal != null && weightVal > 0
+        3 -> weightVal != null
         else -> true
     }
 
@@ -183,7 +185,8 @@ fun OnboardingScreen(modifier: Modifier = Modifier) {
                 }
                 3 -> {
                     StepTitle("What is your weight?")
-                    NumberField(weight, { weight = it }, "Weight (kg)", decimal = true)
+                    NumberField(weight, { weight = it }, "Weight (kg)", decimal = true,
+                        error = WEIGHT_ERROR.takeIf { weight.isNotBlank() && weightVal == null })
                 }
                 4 -> {
                     StepTitle("How active are you?")
@@ -370,13 +373,13 @@ private fun OptionCard(title: String, subtitle: String?, selected: Boolean, onCl
 }
 
 @Composable
-private fun NumberField(value: String, onValueChange: (String) -> Unit, label: String, decimal: Boolean) {
+private fun NumberField(value: String, onValueChange: (String) -> Unit, label: String, decimal: Boolean, error: String? = null) {
     OutlinedTextField(
         value = value,
         onValueChange = onValueChange,
         label = { Text(label) },
-        isError = decimal && isBadNumber(value, grouping = false),
-        supportingText = if (decimal) numberError(value, grouping = false) else null,
+        isError = error != null || (decimal && isBadNumber(value, grouping = false)),
+        supportingText = if (error != null) ({ Text(error) }) else if (decimal) numberError(value, grouping = false) else null,
         keyboardOptions = KeyboardOptions(keyboardType = if (decimal) KeyboardType.Decimal else KeyboardType.Number),
         singleLine = true,
         shape = RoundedCornerShape(14.dp),

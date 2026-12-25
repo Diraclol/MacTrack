@@ -16,19 +16,22 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import java.time.LocalDate
 
 // The stored profile weight is the one typed in at onboarding; once there are weigh-ins, the most
 // recent one is the current weight.
-internal fun UserProfile.withLatestWeight(weights: List<WeightEntry>): UserProfile =
-    weights.maxByOrNull { it.date }?.let { copy(weightKg = it.weightKg) } ?: this
+internal fun UserProfile.withLatestWeight(weights: List<WeightEntry>, today: LocalDate): UserProfile =
+    weights.filter { it.isUsableOn(today) }.maxByOrNull { it.date }?.let { copy(weightKg = it.weightKg) } ?: this
 
 class ProfileViewModel(
     private val repository: UserProfileRepository,
-    weightRepository: WeightRepository
+    weightRepository: WeightRepository,
+    today: StateFlow<LocalDate>
 ) : ViewModel() {
 
-    val profile: StateFlow<UserProfile?> = repository.getProfile()
-        .combine(weightRepository.getAllWeights()) { profile, weights -> profile?.withLatestWeight(weights) }
+    val profile: StateFlow<UserProfile?> = combine(
+        repository.getProfile(), weightRepository.getAllWeights(), today
+    ) { profile, weights, day -> profile?.withLatestWeight(weights, day) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
 
     fun setName(name: String) {
@@ -71,7 +74,7 @@ class ProfileViewModel(
         val Factory: ViewModelProvider.Factory = viewModelFactory {
             initializer {
                 val app = this[APPLICATION_KEY] as MacTrackApplication
-                ProfileViewModel(app.userProfileRepository, app.weightRepository)
+                ProfileViewModel(app.userProfileRepository, app.weightRepository, app.logDateStore.today)
             }
         }
     }
