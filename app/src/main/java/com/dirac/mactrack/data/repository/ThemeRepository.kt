@@ -52,6 +52,14 @@ class ThemeRepository(context: Context) {
         _showEmptyLogHours.value = show
     }
 
+    private val _showLogNutrients = MutableStateFlow(prefs.getBoolean("show_log_nutrients", false))
+    val showLogNutrients: StateFlow<Boolean> = _showLogNutrients.asStateFlow()
+
+    fun setShowLogNutrients(show: Boolean) {
+        prefs.edit().putBoolean("show_log_nutrients", show).apply()
+        _showLogNutrients.value = show
+    }
+
     private val _foodLogTotalsMode = MutableStateFlow(
         FoodLogTotalsMode.entries.firstOrNull { it.name == prefs.getString("food_log_totals_mode", null) }
             ?: FoodLogTotalsMode.Remaining

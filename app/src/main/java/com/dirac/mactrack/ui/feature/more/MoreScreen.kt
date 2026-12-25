@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
@@ -37,6 +38,8 @@ import com.dirac.mactrack.ui.common.TrackerPanel
 import androidx.compose.material3.HorizontalDivider
 import com.dirac.mactrack.ui.common.ScreenHeading
 import com.dirac.mactrack.ui.common.TrackerChip
+import com.dirac.mactrack.ui.theme.FoodLogTotalsMode
+import androidx.compose.ui.semantics.Role
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -115,6 +118,10 @@ fun MoreScreen(
     val aiEnabled by themeViewModel.aiEnabled.collectAsState()
     val dashboardWeightGraph by themeViewModel.dashboardWeightGraph.collectAsState()
     val foodLayout by themeViewModel.foodLayout.collectAsState()
+    val totalsMode by themeViewModel.foodLogTotalsMode.collectAsState()
+    val showLogNutrients by themeViewModel.showLogNutrients.collectAsState()
+    val showEmptyLogHours by themeViewModel.showEmptyLogHours.collectAsState()
+    var showFoodLogSheet by remember { mutableStateOf(false) }
     var showFoodLayoutSheet by remember { mutableStateOf(false) }
     val notifPermissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()
@@ -307,6 +314,30 @@ fun MoreScreen(
                 }
                 MoreDivider()
                 Row(
+                    modifier = Modifier.fillMaxWidth().clickable { showFoodLogSheet = true }.padding(16.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("Food Log display", style = MaterialTheme.typography.titleMedium)
+                        Text(
+                            listOfNotNull(
+                                totalsMode.label,
+                                "Nutrients".takeIf { showLogNutrients },
+                                "Empty hours".takeIf { showEmptyLogHours }
+                            ).joinToString(" · "),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Icon(
+                        Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                MoreDivider()
+                Row(
                     modifier = Modifier.fillMaxWidth().clickable { showFoodLayoutSheet = true }.padding(16.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
@@ -370,12 +401,82 @@ fun MoreScreen(
             )
         }
     }
+    if (showFoodLogSheet) {
+        FoodLogDisplaySheet(
+            totalsMode = totalsMode,
+            onTotalsMode = { themeViewModel.setFoodLogTotalsMode(it) },
+            showNutrients = showLogNutrients,
+            onShowNutrients = { themeViewModel.setShowLogNutrients(it) },
+            showEmptyHours = showEmptyLogHours,
+            onShowEmptyHours = { themeViewModel.setShowEmptyLogHours(it) },
+            onDismiss = { showFoodLogSheet = false }
+        )
+    }
     if (showFoodLayoutSheet) {
         FoodLayoutSheet(
             settings = foodLayout,
             onChange = { themeViewModel.setFoodLayout(it) },
             onDismiss = { showFoodLayoutSheet = false }
         )
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun FoodLogDisplaySheet(
+    totalsMode: FoodLogTotalsMode,
+    onTotalsMode: (FoodLogTotalsMode) -> Unit,
+    showNutrients: Boolean,
+    onShowNutrients: (Boolean) -> Unit,
+    showEmptyHours: Boolean,
+    onShowEmptyHours: (Boolean) -> Unit,
+    onDismiss: () -> Unit
+) {
+    ModalBottomSheet(onDismissRequest = onDismiss) {
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
+            Text("Food Log display", style = MaterialTheme.typography.titleLarge)
+            Column {
+                Text("Calories and macros", style = MaterialTheme.typography.titleMedium)
+                Text(
+                    "You can also swipe the totals card in the Food Log",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FoodLogTotalsMode.entries.forEach { mode ->
+                    TrackerChip(
+                        selected = totalsMode == mode,
+                        onClick = { onTotalsMode(mode) },
+                        label = { Text(mode.label) }
+                    )
+                }
+            }
+            SwitchRow("Nutrients", "Show sodium, potassium, fiber and caffeine", showNutrients, onShowNutrients)
+            SwitchRow("Empty hours", "Show every hour, so you can add food at any time", showEmptyHours, onShowEmptyHours)
+        }
+    }
+}
+
+@Composable
+private fun SwitchRow(title: String, description: String, checked: Boolean, onChange: (Boolean) -> Unit) {
+    Row(
+        modifier = Modifier.fillMaxWidth()
+            .toggleable(value = checked, role = Role.Switch, onValueChange = onChange),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.titleMedium)
+            Text(
+                description,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+        Switch(checked = checked, onCheckedChange = null)
     }
 }
 

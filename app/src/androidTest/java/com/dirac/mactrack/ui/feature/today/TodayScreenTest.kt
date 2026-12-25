@@ -20,10 +20,8 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeLeft
-import androidx.compose.ui.test.swipeRight
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.room.Room
 import androidx.test.core.app.ActivityScenario
@@ -63,6 +61,7 @@ class TodayScreenTest {
 
     private val startDate = LocalDate.now().with(previousOrSame(SUNDAY))
     private lateinit var database: AppDatabase
+    private lateinit var themeRepository: ThemeRepository
     private val settingsContext = object : ContextWrapper(ApplicationProvider.getApplicationContext<Context>()) {
         override fun getSharedPreferences(name: String, mode: Int) =
             super.getSharedPreferences("today_screen_test_$name", mode)
@@ -72,9 +71,10 @@ class TodayScreenTest {
 
     @Before
     fun launchFoodLog() {
-        val themeRepository = ThemeRepository(settingsContext).apply {
+        themeRepository = ThemeRepository(settingsContext).apply {
             setFoodLogTotalsMode(FoodLogTotalsMode.Remaining)
             setShowEmptyLogHours(false)
+            setShowLogNutrients(false)
         }
         val dateStore = LogDateStore().apply { set(startDate) }
         database = Room.inMemoryDatabaseBuilder(
@@ -140,7 +140,7 @@ class TodayScreenTest {
         compose.onNode(hasClickAction() and hasText(targetDate.dayOfMonth.toString())).assertIsSelected()
         compose.onNodeWithText(targetHeader).assertIsDisplayed()
         compose.onNodeWithText(startHeader).assertDoesNotExist()
-        compose.onNodeWithText("No food logged. Search below or show empty hours to choose a time.")
+        compose.onNodeWithText("No food logged. Search below to add some.")
             .assertIsDisplayed()
     }
 
@@ -216,16 +216,10 @@ class TodayScreenTest {
         compose.onNodeWithContentDescription("Add food at 8 AM").performClick()
         compose.runOnIdle { assertEquals(8, requestedHour) }
 
-        val emptyHoursChip = compose.onNodeWithText("Show empty hours")
-        val chip = emptyHoursChip.assertIsDisplayed().fetchSemanticsNode()
-        val screen = compose.onRoot().fetchSemanticsNode().boundsInRoot
-        check(screen.contains(chip.boundsInRoot.center) && chip.boundsInRoot.width == chip.size.width.toFloat()) {
-            "Show empty hours should fit without horizontal scrolling"
-        }
-        emptyHoursChip.performTouchInput { click() }
+        compose.runOnIdle { themeRepository.setShowEmptyLogHours(true) }
         emptyHourAdd.assertIsDisplayed().performClick()
         compose.runOnIdle { assertEquals(0, requestedHour) }
-        emptyHoursChip.performClick()
+        compose.runOnIdle { themeRepository.setShowEmptyLogHours(false) }
         emptyHourAdd.assertDoesNotExist()
     }
 
@@ -237,14 +231,12 @@ class TodayScreenTest {
         compose.onNodeWithText("1850 left").assertIsDisplayed()
         compose.onNodeWithTag("foodLogTotalsPager").performTouchInput { swipeLeft() }
         compose.onNodeWithText("250/2100").assertIsDisplayed()
-        compose.onNodeWithText("Logged").assertIsSelected()
         assertEquals(FoodLogTotalsMode.Logged, ThemeRepository(settingsContext).foodLogTotalsMode.value)
         compose.onNodeWithText("1850 left").assertDoesNotExist()
-        compose.onNodeWithText("Rings").performClick()
+        compose.onNodeWithTag("foodLogTotalsPager").performTouchInput { swipeLeft() }
         compose.onNodeWithText("45").assertIsDisplayed()
         compose.onNodeWithText("250/2100").assertDoesNotExist()
-        compose.onNodeWithText("Remaining").performClick()
-        compose.onNodeWithText("1850 left").assertIsDisplayed()
+        assertEquals(FoodLogTotalsMode.Rings, ThemeRepository(settingsContext).foodLogTotalsMode.value)
     }
 
     @Test
@@ -280,23 +272,40 @@ class TodayScreenTest {
     }
 
     @Test
-    fun totalsModeChangedWhileCollapsedIsSavedAndRestored() {
+    fun collapsingKeepsTheSwipedTotalsMode() {
         waitForText("1850 left")
+        compose.onNodeWithTag("foodLogTotalsPager").performTouchInput { swipeLeft() }
         compose.onNodeWithContentDescription("Collapse header").performClick()
-        compose.onNodeWithText("Logged").performClick()
+        compose.onNodeWithText("Logged").assertIsDisplayed()
         compose.onNodeWithContentDescription("250 of 2100 calories").assertIsDisplayed()
-        compose.onNodeWithText("Rings").performClick()
-        compose.onNodeWithText("Rings").assertIsSelected()
+        compose.onNodeWithContentDescription("Expand header").performClick()
+        compose.onNodeWithText("250/2100").assertIsDisplayed()
+        compose.onNodeWithTag("foodLogTotalsPager").performTouchInput { swipeLeft() }
+        compose.onNodeWithContentDescription("Collapse header").performClick()
         compose.onNodeWithText("Eaten").assertIsDisplayed()
         compose.onNodeWithContentDescription("45 grams protein eaten").assertIsDisplayed()
-        compose.runOnIdle {
-            assertEquals(FoodLogTotalsMode.Rings, ThemeRepository(settingsContext).foodLogTotalsMode.value)
+    }
+
+    @Test
+    fun nutrientsFollowTheDisplaySetting() {
+        waitForText("1850 left")
+        compose.onNodeWithText("Sodium").assertDoesNotExist()
+        compose.runOnIdle { themeRepository.setShowLogNutrients(true) }
+        compose.onNodeWithText("Sodium").assertIsDisplayed()
+    }
+
+    @Test
+    fun changingDayShowsItsEarliestHour() {
+        val nextDate = startDate.plusDays(1).toString()
+        runBlocking {
+            val yogurt = requireNotNull(database.mealEntryDao().getById("test-yogurt"))
+            database.mealEntryDao().insert(yogurt.copy(id = "next-early", date = nextDate, timeMinutes = 180))
+            database.mealEntryDao().insert(yogurt.copy(id = "next-late", date = nextDate))
         }
-        compose.onNodeWithContentDescription("Expand header").performClick()
-        compose.onNodeWithText("Rings").assertIsSelected()
-        compose.onNodeWithText("45").assertIsDisplayed()
-        compose.onNodeWithTag("foodLogTotalsPager").performTouchInput { swipeRight() }
-        compose.onNodeWithText("250/2100").assertIsDisplayed()
+        waitForText("8 AM")
+        compose.onNodeWithContentDescription("Next day").performClick()
+        waitForText("3 AM")
+        compose.onNodeWithText("3 AM").assertIsDisplayed()
     }
 
     private fun waitForText(text: String) = compose.waitUntil(timeoutMillis = 10_000) {

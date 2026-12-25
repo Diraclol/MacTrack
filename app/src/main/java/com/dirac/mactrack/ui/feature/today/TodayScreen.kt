@@ -27,6 +27,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -112,7 +113,6 @@ import com.dirac.mactrack.data.food.mealEntryDetail
 import com.dirac.mactrack.data.food.withFavoriteUnits
 import com.dirac.mactrack.ui.common.NumberPad
 import com.dirac.mactrack.ui.common.FoodThumbnail
-import com.dirac.mactrack.ui.common.TrackerChip
 import com.dirac.mactrack.ui.common.PadAction
 import com.dirac.mactrack.ui.common.PortionPadState
 import com.dirac.mactrack.ui.common.displayPortionAmount
@@ -174,6 +174,7 @@ fun TodayScreen(
     val nutrientOrder by themeViewModel.nutrientOrder.collectAsState()
     val favoriteUnits by themeViewModel.favoriteUnits.collectAsState()
     val showEmptyHours by themeViewModel.showEmptyLogHours.collectAsState()
+    val showNutrients by themeViewModel.showLogNutrients.collectAsState()
     val foodLayout by themeViewModel.foodLayout.collectAsState()
     val copiedEntries by viewModel.copiedEntries.collectAsState()
     val batchInProgress by viewModel.batchInProgress.collectAsState()
@@ -206,16 +207,15 @@ fun TodayScreen(
     }
 
     var editing by remember { mutableStateOf<MealEntry?>(null) }
-    val totalsPager = rememberPagerState(initialPage = themeViewModel.foodLogTotalsMode.value.ordinal) {
-        FoodLogTotalsMode.entries.size
+    // Not rememberPagerState: that restores its old page on return, undoing a change made in More.
+    val totalsPager = remember {
+        PagerState(currentPage = themeViewModel.foodLogTotalsMode.value.ordinal) { FoodLogTotalsMode.entries.size }
     }
-    val totalsScope = rememberCoroutineScope()
     LaunchedEffect(totalsPager, themeViewModel) {
         snapshotFlow { totalsPager.settledPage }.collect { page ->
             themeViewModel.setFoodLogTotalsMode(FoodLogTotalsMode.entries[page])
         }
     }
-    var showNutrients by rememberSaveable { mutableStateOf(false) }
     var headerExpanded by rememberSaveable { mutableStateOf(true) }
 
     // Root-space vertical center of each hour header, so a long-press-dragged food row can resolve
@@ -304,43 +304,22 @@ fun TodayScreen(
         }
 
         LazyColumn(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
-            item {
-                FlowRow(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(Spacing.small)
-                ) {
-                    FoodLogTotalsMode.entries.forEach { mode ->
-                        TrackerChip(
-                            selected = totalsPager.currentPage == mode.ordinal,
-                            onClick = {
-                                // The pager is off screen while compact, so it can't animate there.
-                                if (headerExpanded) totalsScope.launch { totalsPager.animateScrollToPage(mode.ordinal) }
-                                else totalsPager.requestScrollToPage(mode.ordinal)
-                            }
-                        ) { Text(mode.label) }
-                    }
-                    TrackerChip(showNutrients, onClick = { showNutrients = !showNutrients }) { Text("Nutrients") }
-                    TrackerChip(showEmptyHours, onClick = { themeViewModel.setShowEmptyLogHours(!showEmptyHours) }) {
-                        Text("Show empty hours")
-                    }
-                }
-            }
-            if (showNutrients) item {
-                NutrientBox(
-                    sodiumMg = totalSodium,
-                    potassiumMg = totalPotassium,
-                    fiberG = totalFiber,
-                    caffeineMg = totalCaffeine,
-                    order = nutrientOrder,
-                    onReorder = { themeViewModel.setNutrientOrder(it) },
-                    onOpenNutrient = onOpenNutrient
-                )
-            }
-            if (byHour.isEmpty()) {
-                item {
-                    Text(
+            // Always present, even when empty: the list holds its place by the first item, so without
+            // this an earlier hour (another day, or a moved food) would appear above the screen.
+            item(key = "top") {
+                Column(verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+                    if (showNutrients) NutrientBox(
+                        sodiumMg = totalSodium,
+                        potassiumMg = totalPotassium,
+                        fiberG = totalFiber,
+                        caffeineMg = totalCaffeine,
+                        order = nutrientOrder,
+                        onReorder = { themeViewModel.setNutrientOrder(it) },
+                        onOpenNutrient = onOpenNutrient
+                    )
+                    if (byHour.isEmpty()) Text(
                         if (showEmptyHours) "No food logged. Tap + beside an hour to add food."
-                        else "No food logged. Search below or show empty hours to choose a time.",
+                        else "No food logged. Search below to add some.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
