@@ -8,15 +8,27 @@ import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.dirac.mactrack.MacTrackApplication
 import com.dirac.mactrack.data.entity.UserProfile
+import com.dirac.mactrack.data.entity.WeightEntry
 import com.dirac.mactrack.data.repository.UserProfileRepository
+import com.dirac.mactrack.data.repository.WeightRepository
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
-class ProfileViewModel(private val repository: UserProfileRepository) : ViewModel() {
+// The stored profile weight is the one typed in at onboarding; once there are weigh-ins, the most
+// recent one is the current weight.
+internal fun UserProfile.withLatestWeight(weights: List<WeightEntry>): UserProfile =
+    weights.maxByOrNull { it.date }?.let { copy(weightKg = it.weightKg) } ?: this
+
+class ProfileViewModel(
+    private val repository: UserProfileRepository,
+    weightRepository: WeightRepository
+) : ViewModel() {
 
     val profile: StateFlow<UserProfile?> = repository.getProfile()
+        .combine(weightRepository.getAllWeights()) { profile, weights -> profile?.withLatestWeight(weights) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
 
     fun setName(name: String) {
@@ -59,7 +71,7 @@ class ProfileViewModel(private val repository: UserProfileRepository) : ViewMode
         val Factory: ViewModelProvider.Factory = viewModelFactory {
             initializer {
                 val app = this[APPLICATION_KEY] as MacTrackApplication
-                ProfileViewModel(app.userProfileRepository)
+                ProfileViewModel(app.userProfileRepository, app.weightRepository)
             }
         }
     }
