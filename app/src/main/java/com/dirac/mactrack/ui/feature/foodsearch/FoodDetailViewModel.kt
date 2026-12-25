@@ -28,14 +28,15 @@ import com.dirac.mactrack.data.repository.GoalRepository
 import com.dirac.mactrack.data.repository.MealEntryRepository
 import com.dirac.mactrack.data.repository.RecipeRepository
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.time.LocalDate
 import java.util.UUID
 
 class FoodDetailViewModel(
@@ -51,8 +52,6 @@ class FoodDetailViewModel(
 
     val selectedDate = logDateStore.date
 
-    private val today: String = LocalDate.now().toString()
-
     private var loadedSourceType: String = "unknown"
     private var loadedSourceId: String? = null
     private var loadedEntry: MealEntry? = null
@@ -65,10 +64,14 @@ class FoodDetailViewModel(
     private val _loaded = MutableStateFlow(false)
     val loaded: StateFlow<Boolean> = _loaded.asStateFlow()
 
-    val goal: StateFlow<Goal?> = goalRepository.getLatestGoal()
+    // The goal and entries of the day being logged to (or of the opened entry), not always today.
+    @OptIn(ExperimentalCoroutinesApi::class)
+    val goal: StateFlow<Goal?> = selectedDate.flatMapLatest { goalRepository.getGoalForDate(it) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
 
-    val todayEntries: StateFlow<List<MealEntry>> = mealEntryRepository.getEntriesForDate(today)
+    @OptIn(ExperimentalCoroutinesApi::class)
+    val dayEntries: StateFlow<List<MealEntry>> = selectedDate
+        .flatMapLatest { mealEntryRepository.getEntriesForDate(it.toString()) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     fun load(source: String, id: String) {
