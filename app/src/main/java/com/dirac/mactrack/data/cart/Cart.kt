@@ -10,6 +10,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import java.time.LocalDate
 import java.util.UUID
 
 data class CartItem(
@@ -73,7 +74,15 @@ fun MealEntry.toCartItem(): CartItem {
     )
 }
 
+// The queue belongs to the day the user was viewing when they staged a food.
 class CartRepository {
+    private val carts = mutableMapOf<LocalDate, DayCart>()
+
+    @Synchronized
+    fun forDay(date: LocalDate): DayCart = carts.getOrPut(date) { DayCart() }
+}
+
+class DayCart {
     private val _items = MutableStateFlow<List<CartItem>>(emptyList())
     val items: StateFlow<List<CartItem>> = _items.asStateFlow()
 

@@ -33,12 +33,10 @@ import com.dirac.mactrack.data.repository.MealTemplateRepository
 import com.dirac.mactrack.data.repository.RecipeRepository
 import com.dirac.mactrack.data.session.LogDateStore
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.cancelChildren
+import kotlinx.coroutines.job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -116,7 +114,8 @@ class UnifiedSearchViewModel(
     val searchingBranded: StateFlow<Boolean> = _searchingBranded.asStateFlow()
     private var brandedJob: Job? = null
 
-    val cartItems = cartRepository.items
+    private fun cart() = cartRepository.forDay(logDateStore.current())
+    fun cartItems(date: LocalDate) = cartRepository.forDay(date).items
     val selectedDate = logDateStore.date
     val today = logDateStore.today
 
@@ -142,11 +141,14 @@ class UnifiedSearchViewModel(
         }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
 
-    private val queueLoadScope = CoroutineScope(
-        viewModelScope.coroutineContext + SupervisorJob(viewModelScope.coroutineContext[Job])
-    )
-    private val _pendingAdds = MutableStateFlow(0)
-    val pendingAdds = _pendingAdds.asStateFlow()
+    // Discard cancels only the lookups started for that day.
+    private val loads = MutableStateFlow<Map<Job, LocalDate>>(emptyMap())
+    val pendingDays = loads.map { it.values.toSet() }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptySet())
+
+    fun hasQueuedFoods(date: LocalDate) =
+        cartItems(date).value.isNotEmpty() || date in loads.value.values
+
     private val _loggingCart = MutableStateFlow(false)
     val loggingCart = _loggingCart.asStateFlow()
 
@@ -214,25 +216,29 @@ class UnifiedSearchViewModel(
     }
 
     fun addRecentToCart(entry: MealEntry) {
-        if (!_loggingCart.value) cartRepository.add(entry.toCartItem())
+        if (!_loggingCart.value) cart().add(entry.toCartItem())
     }
 
     fun updateCartPortion(id: String, amount: Double, unit: PortionUnit, keepExactQuantity: Boolean) {
-        if (!_loggingCart.value) cartRepository.updatePortion(id, amount, unit, keepExactQuantity)
+        if (!_loggingCart.value) cart().updatePortion(id, amount, unit, keepExactQuantity)
     }
 
     fun removeCartItem(id: String) {
-        if (!_loggingCart.value) cartRepository.remove(id)
+        if (!_loggingCart.value) cart().remove(id)
     }
 
     private fun queueFoods(load: suspend () -> List<CartItem>) {
         if (_loggingCart.value) return
-        _pendingAdds.value++
-        queueLoadScope.launch {
+        // A branded lookup can finish after midnight. Keep the original destination.
+        val date = logDateStore.current()
+        viewModelScope.launch {
+            val job = coroutineContext.job
+            loads.value += job to date
             try {
-                cartRepository.addAll(withContext(Dispatchers.IO) { load() })
+                val items = withContext(Dispatchers.IO) { load() }
+                cartRepository.forDay(date).addAll(items)
             } finally {
-                _pendingAdds.value--
+                loads.value -= job
             }
         }
     }
@@ -291,14 +297,16 @@ class UnifiedSearchViewModel(
         }
     }
 
-    fun logCart(targetHour: Int?, onDone: () -> Unit, onFailure: () -> Unit) {
-        val items = cartRepository.items.value
-        if (items.isEmpty() || _loggingCart.value || _pendingAdds.value > 0) return
+    fun logCart(day: LocalDate, targetHour: Int?, onDone: () -> Unit, onFailure: () -> Unit) {
+        if (day != logDateStore.current() || _loggingCart.value || day in loads.value.values) return
+        val cart = cartRepository.forDay(day)
+        val items = cart.items.value
+        if (items.isEmpty()) return
         _loggingCart.value = true
         viewModelScope.launch {
             val now = LocalTime.now()
             val tm = targetHour?.times(60) ?: (now.hour * 60 + now.minute)
-            val date = logDateStore.current().toString()
+            val date = day.toString()
             val entries = items.map { ci ->
                 MealEntry(
                     id = ci.id, date = date, timeMinutes = tm, foodName = ci.name,
@@ -313,7 +321,7 @@ class UnifiedSearchViewModel(
             }
             try {
                 mealEntryRepository.logEntries(entries)
-                cartRepository.clear()
+                cart.clear()
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -338,9 +346,10 @@ class UnifiedSearchViewModel(
             }
         }
     }
-    fun discardCart() {
-        if (_loggingCart.value) return
-        queueLoadScope.coroutineContext.cancelChildren()
-        cartRepository.clear()
+
+    fun discardCart(day: LocalDate) {
+        if (_loggingCart.value || day != logDateStore.current()) return
+        loads.value.filterValues { it == day }.keys.forEach { it.cancel() }
+        cartRepository.forDay(day).clear()
     }
 }

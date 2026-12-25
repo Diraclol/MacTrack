@@ -119,7 +119,7 @@ class FoodDetailViewModel(
     fun addToCart(amount: Double, unit: PortionUnit, keepExactQuantity: Boolean = false) {
         val d = _detail.value ?: return
         if (!amount.isFinite() || amount <= 0.0) return
-        cartRepository.add(d.toCartItem(amount, unit, loadedSourceType, loadedSourceId, keepExactQuantity))
+        cartRepository.forDay(logDateStore.current()).add(d.toCartItem(amount, unit, loadedSourceType, loadedSourceId, keepExactQuantity))
     }
 
     fun log(amount: Double, unit: PortionUnit, timeMinutes: Int, keepExactQuantity: Boolean, onDone: () -> Unit) {

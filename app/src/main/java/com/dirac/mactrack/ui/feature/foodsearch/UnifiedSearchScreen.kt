@@ -56,6 +56,7 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -114,8 +115,12 @@ fun UnifiedSearchScreen(
     val common by viewModel.common.collectAsState()
     val branded by viewModel.branded.collectAsState()
     val searchingBranded by viewModel.searchingBranded.collectAsState()
-    val cartItems by viewModel.cartItems.collectAsState()
-    val pendingAdds by viewModel.pendingAdds.collectAsState()
+    val selectedDate by viewModel.selectedDate.collectAsState()
+    val cartItems by key(selectedDate) {
+        viewModel.cartItems(selectedDate).collectAsState()
+    }
+    val pendingDays by viewModel.pendingDays.collectAsState()
+    val adding = selectedDate in pendingDays
     val loggingCart by viewModel.loggingCart.collectAsState()
     val cartCount = cartItems.size
     val builderCount by viewModel.builderCount.collectAsState()
@@ -131,7 +136,6 @@ fun UnifiedSearchScreen(
     val isPicker = picker.isNotBlank()
     val tabs = if (isPicker) listOf("All", "Foods") else TABS
     val searchHour = remember(targetHour) { targetHour ?: LocalTime.now().hour }
-    val selectedDate by viewModel.selectedDate.collectAsState()
     val today by viewModel.today.collectAsState()
     val destination = logDestinationLabel(selectedDate, targetHour, today)
     val nutrition = if (isPicker) null else {
@@ -141,26 +145,26 @@ fun UnifiedSearchScreen(
 
     var tab by rememberSaveable { mutableStateOf(0) }
     val quickAddState = rememberSaveableStateHolder()
-    var showDiscardDialog by remember { mutableStateOf(false) }
+    var showDiscardDialog by remember(selectedDate) { mutableStateOf(false) }
     var showCreate by remember { mutableStateOf(false) }
-    var showQueue by remember { mutableStateOf(false) }
-    var showLogError by remember { mutableStateOf(false) }
-    val canLog = cartCount > 0 && pendingAdds == 0 && !loggingCart
-    fun logQueue() = viewModel.logCart(targetHour, onLoggedCart) { showLogError = true }
+    var showQueue by remember(selectedDate) { mutableStateOf(false) }
+    var showLogError by remember(selectedDate) { mutableStateOf(false) }
+    val canLog = cartCount > 0 && !adding && !loggingCart
+    fun logQueue() = viewModel.logCart(selectedDate, targetHour, onLoggedCart) { showLogError = true }
 
     // back returns to the Create screen in picker mode; otherwise it guards a non-empty cart.
     fun attemptBack() {
         if (loggingCart) return
         if (showQueue) showQueue = false
         else if (isPicker) onDonePicking()
-        else if (viewModel.cartItems.value.isNotEmpty() || viewModel.pendingAdds.value > 0) showDiscardDialog = true
+        else if (viewModel.hasQueuedFoods(selectedDate)) showDiscardDialog = true
         else onBack()
     }
     BackHandler(enabled = true) { attemptBack() }
 
     // The search field shows on every browsing tab; only Quick add (its own form) hides it.
     val showSearchBar = isPicker || tabs[tab] != "Quick"
-    val showQueueActions = !isPicker && (cartCount > 0 || pendingAdds > 0)
+    val showQueueActions = !isPicker && (cartCount > 0 || adding)
 
     // imePadding lifts the docked bottom bar above the keyboard when it opens.
     Column(modifier = modifier.fillMaxSize().imePadding()) {
@@ -357,10 +361,10 @@ fun UnifiedSearchScreen(
         AlertDialog(
             onDismissRequest = { showDiscardDialog = false },
             title = { Text("Discard queued foods?") },
-            text = { Text("Leaving now will clear your queue.") },
+            text = { Text("Leaving now will clear this day’s queue.") },
             confirmButton = {
                 TextButton(onClick = {
-                    viewModel.discardCart()
+                    viewModel.discardCart(selectedDate)
                     showDiscardDialog = false
                     onBack()
                 }) { Text("Discard") }
