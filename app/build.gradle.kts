@@ -4,6 +4,13 @@ plugins {
     alias(libs.plugins.ksp)
 }
 
+// Every commit gets a higher version code, so a newer build always installs over an older one.
+val commitCount = providers.exec { commandLine("git", "rev-list", "--count", "HEAD") }
+    .standardOutput.asText.map { it.trim().toInt() }
+
+// Set by the release workflow. Without it, release builds are simply left unsigned.
+val releaseKeystore = providers.environmentVariable("MACTRACK_KEYSTORE_FILE").orNull
+
 android {
     namespace = "com.dirac.mactrack"
     compileSdk {
@@ -16,14 +23,27 @@ android {
         applicationId = "com.dirac.mactrack"
         minSdk = 26
         targetSdk = 36
-        versionCode = 2
-        versionName = "0.1.0 (MVP)"
+        versionCode = commitCount.get()
+        versionName = providers.environmentVariable("MACTRACK_VERSION_NAME").orNull
+            ?: "${providers.gradleProperty("mactrack.version").get()}-dev"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
+    signingConfigs {
+        if (releaseKeystore != null) {
+            create("release") {
+                storeFile = file(releaseKeystore)
+                storePassword = System.getenv("MACTRACK_KEYSTORE_PASSWORD")
+                keyAlias = System.getenv("MACTRACK_KEY_ALIAS")
+                keyPassword = System.getenv("MACTRACK_KEY_PASSWORD")
+            }
+        }
+    }
+
     buildTypes {
         release {
+            signingConfig = signingConfigs.findByName("release")
             isMinifyEnabled = true
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
