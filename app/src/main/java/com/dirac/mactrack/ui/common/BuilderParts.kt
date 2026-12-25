@@ -25,7 +25,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -247,7 +247,7 @@ fun EditAmountDialog(
     onConfirm: (Double) -> Unit,
     onRemove: () -> Unit
 ) {
-    var text by remember { mutableStateOf(amountText(initialAmount)) }
+    var text by rememberSaveable { mutableStateOf(amountText(initialAmount)) }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(name, maxLines = 2, overflow = TextOverflow.Ellipsis) },

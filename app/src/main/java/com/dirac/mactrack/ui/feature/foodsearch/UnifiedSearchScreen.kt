@@ -147,7 +147,7 @@ fun UnifiedSearchScreen(
     val quickAddState = rememberSaveableStateHolder()
     var showDiscardDialog by remember(selectedDate) { mutableStateOf(false) }
     var showCreate by remember { mutableStateOf(false) }
-    var showQueue by remember(selectedDate) { mutableStateOf(false) }
+    var showQueue by rememberSaveable(selectedDate) { mutableStateOf(false) }
     var showLogError by remember(selectedDate) { mutableStateOf(false) }
     val canLog = cartCount > 0 && !adding && !loggingCart
     fun logQueue() = viewModel.logCart(selectedDate, targetHour, onLoggedCart) { showLogError = true }

@@ -101,11 +101,15 @@ class WeightValidationTest {
         }
     }
 
+    private fun showOnboarding(scenario: ActivityScenario<ComponentActivity>) {
+        scenario.onActivity { activity ->
+            activity.setContent { MacTrackTheme { OnboardingScreen() } }
+        }
+    }
+
     @Test fun onboardingUsesTheSameLimits() {
         ActivityScenario.launch(ComponentActivity::class.java).use { scenario ->
-            scenario.onActivity { activity ->
-                activity.setContent { MacTrackTheme { OnboardingScreen() } }
-            }
+            showOnboarding(scenario)
             compose.onNodeWithText("Continue without an account").performClick()
             val next = compose.onNodeWithText("Next")
             next.performClick()
@@ -123,6 +127,10 @@ class WeightValidationTest {
             next.assertIsEnabled()
             field.performTextReplacement("500")
             next.assertIsEnabled()
+            scenario.recreate()
+            showOnboarding(scenario)
+            compose.onNodeWithText("500").assertIsDisplayed()
+            compose.onNodeWithText("Next").assertIsEnabled()
         }
     }
 }

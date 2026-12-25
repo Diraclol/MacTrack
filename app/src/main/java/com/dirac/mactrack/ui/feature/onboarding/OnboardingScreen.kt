@@ -34,7 +34,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -108,17 +107,17 @@ fun OnboardingScreen(modifier: Modifier = Modifier) {
     val goalViewModel: GoalViewModel = viewModel(factory = GoalViewModel.Factory)
     val profileViewModel: ProfileViewModel = viewModel(factory = ProfileViewModel.Factory)
 
-    var step by remember { mutableIntStateOf(0) }
-    var name by remember { mutableStateOf("") }
-    var sex by remember { mutableStateOf(Sex.MALE) }
-    var age by remember { mutableStateOf("") }
-    var height by remember { mutableStateOf("") }
-    var weight by remember { mutableStateOf("") }
-    var activity by remember { mutableStateOf(ActivityLevel.MODERATE) }
-    var goal by remember { mutableStateOf(GoalType.MAINTAIN) }
-    var protein by remember { mutableStateOf(ProteinLevel.MODERATE) }
-    var fat by remember { mutableStateOf(FatLevel.MODERATE) }
-    var showAdvanced by remember { mutableStateOf(false) }
+    var step by rememberSaveable { mutableIntStateOf(0) }
+    var name by rememberSaveable { mutableStateOf("") }
+    var sex by rememberSaveable { mutableStateOf(Sex.MALE) }
+    var age by rememberSaveable { mutableStateOf("") }
+    var height by rememberSaveable { mutableStateOf("") }
+    var weight by rememberSaveable { mutableStateOf("") }
+    var activity by rememberSaveable { mutableStateOf(ActivityLevel.MODERATE) }
+    var goal by rememberSaveable { mutableStateOf(GoalType.MAINTAIN) }
+    var protein by rememberSaveable { mutableStateOf(ProteinLevel.MODERATE) }
+    var fat by rememberSaveable { mutableStateOf(FatLevel.MODERATE) }
+    var showAdvanced by rememberSaveable { mutableStateOf(false) }
 
     if (showAccountChoice) {
         OnboardingAccountChoice(onContinue = { showAccountChoice = false }, modifier = modifier)

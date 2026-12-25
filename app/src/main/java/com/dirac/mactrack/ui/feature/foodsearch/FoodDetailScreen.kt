@@ -38,6 +38,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -111,9 +112,9 @@ fun FoodDetailScreen(
     }
 
     var menuOpen by remember { mutableStateOf(false) }
-    val pad = remember(d) { PortionPadState(d.defaultAmount) }
-    var unitLabel by remember(d) { mutableStateOf(d.defaultUnitLabel) }
-    var padOpen by remember(d) { mutableStateOf(true) }
+    val pad = rememberSaveable(source, id, saver = PortionPadState.Saver) { PortionPadState(d.defaultAmount) }
+    var unitLabel by rememberSaveable(source, id) { mutableStateOf(d.defaultUnitLabel) }
+    var padOpen by rememberSaveable(source, id) { mutableStateOf(true) }
 
     val unit = d.units.find { it.label == unitLabel } ?: d.units.first()
     val amount = pad.amountFor(unit)

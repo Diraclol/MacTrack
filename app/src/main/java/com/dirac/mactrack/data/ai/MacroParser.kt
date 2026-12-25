@@ -12,7 +12,7 @@ object MacroParser {
         val carb: Double,
         val fat: Double,
         val originalRanges: List<String> = emptyList()
-    ) {
+    ) : java.io.Serializable {
         val hasAny: Boolean get() = calories > 0.0 || protein > 0.0 || carb > 0.0 || fat > 0.0
     }
 

@@ -96,7 +96,7 @@ fun AiScreen(
     val today by vm.today.collectAsState()
 
     var input by rememberSaveable { mutableStateOf("") }
-    var review by remember { mutableStateOf<MacroParser.Estimate?>(null) }
+    var review by rememberSaveable { mutableStateOf<MacroParser.Estimate?>(null) }
     val listState = rememberLazyListState()
 
     val context = LocalContext.current
@@ -277,11 +277,11 @@ internal fun LogReviewDialog(
     onDismiss: () -> Unit,
     onConfirm: (String, Double, Double, Double, Double) -> Unit
 ) {
-    var name by remember { mutableStateOf("") }
-    var cal by remember { mutableStateOf(numField(estimate.calories)) }
-    var protein by remember { mutableStateOf(numField(estimate.protein)) }
-    var carb by remember { mutableStateOf(numField(estimate.carb)) }
-    var fat by remember { mutableStateOf(numField(estimate.fat)) }
+    var name by rememberSaveable { mutableStateOf("") }
+    var cal by rememberSaveable { mutableStateOf(numField(estimate.calories)) }
+    var protein by rememberSaveable { mutableStateOf(numField(estimate.protein)) }
+    var carb by rememberSaveable { mutableStateOf(numField(estimate.carb)) }
+    var fat by rememberSaveable { mutableStateOf(numField(estimate.fat)) }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = {

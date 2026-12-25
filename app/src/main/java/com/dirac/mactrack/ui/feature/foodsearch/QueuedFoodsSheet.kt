@@ -33,6 +33,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -71,7 +72,7 @@ internal fun QueuedFoodsSheet(
     onUpdate: (String, Double, PortionUnit, Boolean) -> Unit,
     onLog: () -> Unit
 ) {
-    var editingId by remember { mutableStateOf<String?>(null) }
+    var editingId by rememberSaveable { mutableStateOf<String?>(null) }
     val editing = items.firstOrNull { it.id == editingId }
     val isLogging by rememberUpdatedState(logging)
     val queuedNutrition = remember(items) { items.fold(Nutrients.ZERO) { total, item -> total + item.nutrients } }
@@ -201,8 +202,8 @@ private fun QueuedPortionEditor(
         FoodDetail(item.name, item.units, item.unitLabel, item.amount)
             .withFavoriteUnits(favorites).units
     }
-    val pad = remember(item.id) { PortionPadState(item.amount) }
-    var unitLabel by remember(item.id) { mutableStateOf(item.unitLabel) }
+    val pad = rememberSaveable(item.id, saver = PortionPadState.Saver) { PortionPadState(item.amount) }
+    var unitLabel by rememberSaveable(item.id) { mutableStateOf(item.unitLabel) }
     val unit = units.first { it.label == unitLabel }
     val amount = pad.amountFor(unit)
     val preview = amount?.let { item.withPortion(it, unit, pad.keepExactQuantity).nutrients } ?: Nutrients.ZERO

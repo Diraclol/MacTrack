@@ -11,6 +11,19 @@ class LogDateStoreTest {
     private val store = LogDateStore { clock }
 
     @Test
+    fun restoredDraftKeepsItsDayForAnExplicitHourButOtherwiseFollowsToday() {
+        clock = tuesday
+        val restored = LogDateStore { clock }
+        restored.restore(store.current(), store.followsToday)
+        restored.refreshToday(SelectedDayPolicy.KEEP)
+        assertEquals(monday, restored.current())
+
+        restored.restore(store.current(), store.followsToday)
+        restored.refreshToday(SelectedDayPolicy.FOLLOW)
+        assertEquals(tuesday, restored.current())
+    }
+
+    @Test
     fun selectedDayFollowsTodayIntoTheNewDay() {
         clock = tuesday
         store.refreshToday(SelectedDayPolicy.FOLLOW)

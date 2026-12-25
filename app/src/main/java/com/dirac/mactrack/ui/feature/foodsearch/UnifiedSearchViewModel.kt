@@ -1,5 +1,7 @@
 package com.dirac.mactrack.ui.feature.foodsearch
 
+import androidx.lifecycle.SavedStateHandle
+import androidx.lifecycle.createSavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.ViewModelProvider.AndroidViewModelFactory.Companion.APPLICATION_KEY
@@ -72,7 +74,8 @@ class UnifiedSearchViewModel(
     private val ingredientBuilder: IngredientBuilderRepository,
     private val logDateStore: LogDateStore,
     private val openFoodFactsRepository: OpenFoodFactsRepository,
-    private val goalRepository: GoalRepository
+    private val goalRepository: GoalRepository,
+    private val savedState: SavedStateHandle = SavedStateHandle()
 ) : ViewModel() {
 
     private val _query = MutableStateFlow("")
@@ -166,7 +169,12 @@ class UnifiedSearchViewModel(
         mealEntryRepository.getGoToFoods(date, hour)
     }
 
+    init {
+        savedState.get<String>("query")?.takeIf { it.isNotBlank() }?.let(::onQueryChange)
+    }
+
     fun onQueryChange(q: String) {
+        savedState["query"] = q
         _query.value = q
         viewModelScope.launch {
             val hits = withContext(Dispatchers.IO) {
@@ -341,7 +349,7 @@ class UnifiedSearchViewModel(
                 UnifiedSearchViewModel(
                     app.foodRepository, app.cnfRepository, app.cartRepository, app.mealEntryRepository,
                     app.mealTemplateRepository, app.recipeRepository, app.ingredientBuilder, app.logDateStore,
-                    app.openFoodFactsRepository, app.goalRepository
+                    app.openFoodFactsRepository, app.goalRepository, createSavedStateHandle()
                 )
             }
         }

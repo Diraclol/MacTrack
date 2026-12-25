@@ -37,6 +37,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -67,8 +68,8 @@ fun WeightScreen(onBack: () -> Unit = {}, modifier: Modifier = Modifier) {
     val viewModel: WeightViewModel = viewModel(factory = WeightViewModel.Factory)
     val weights by viewModel.weights.collectAsState()
     val today by viewModel.today.collectAsState()
-    var range by remember { mutableStateOf(WeightRange.M3) }
-    var showLog by remember { mutableStateOf(false) }
+    var range by rememberSaveable { mutableStateOf(WeightRange.M3) }
+    var showLog by rememberSaveable { mutableStateOf(false) }
 
     // History includes old invalid rows so they can still be reviewed or deleted.
     val cutoff = range.days?.let { today.minusDays(it).toString() }
@@ -233,11 +234,11 @@ private fun WeightGraph(points: List<WeightEntry>, modifier: Modifier = Modifier
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun WeightLogDialog(current: Double?, today: LocalDate, onSave: (Double, LocalDate) -> Unit, onDismiss: () -> Unit) {
-    var text by remember { mutableStateOf(current?.let { oneDecimal(it) } ?: "") }
+    var text by rememberSaveable { mutableStateOf(current?.let { oneDecimal(it) } ?: "") }
     val weight = parseWeightKg(text)
     val invalid = text.isNotBlank() && weight == null
-    var date by remember { mutableStateOf(today) }
-    var showDatePicker by remember { mutableStateOf(false) }
+    var date by rememberSaveable { mutableStateOf(today) }
+    var showDatePicker by rememberSaveable { mutableStateOf(false) }
 
     AlertDialog(
         onDismissRequest = onDismiss,

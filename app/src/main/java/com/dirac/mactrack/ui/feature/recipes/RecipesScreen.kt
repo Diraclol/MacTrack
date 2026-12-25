@@ -31,7 +31,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
-import com.dirac.mactrack.data.builder.DraftIngredient
 import com.dirac.mactrack.data.food.foodIcon
 import com.dirac.mactrack.ui.common.BuilderEmptyState
 import com.dirac.mactrack.ui.common.CreateTopBar
@@ -70,7 +69,7 @@ fun RecipesScreen(
     var cooked by rememberSaveable { mutableStateOf("") }
     // false = Recipe Total (matches the reference default); true = Per Serving.
     var perServing by rememberSaveable { mutableStateOf(false) }
-    var editing by remember { mutableStateOf<DraftIngredient?>(null) }
+    var editingId by rememberSaveable { mutableStateOf<String?>(null) }
 
     // When editing, seed the fields once from the loaded recipe.
     var seeded by rememberSaveable { mutableStateOf(false) }
@@ -180,7 +179,7 @@ fun RecipesScreen(
                                     carb = (food?.carbG ?: 0.0) * ing.servings / div,
                                     fat = (food?.fatG ?: 0.0) * ing.servings / div,
                                     calories = (food?.calories ?: 0.0) * ing.servings / div,
-                                    onClick = { editing = ing }
+                                    onClick = { editingId = ing.foodId }
                                 )
                                 HorizontalDivider()
                             }
@@ -216,7 +215,7 @@ fun RecipesScreen(
         }
     }
 
-    val ed = editing
+    val ed = ingredients.firstOrNull { it.foodId == editingId }
     if (ed != null) {
         val food = foodsById[ed.foodId]
         val size = food?.servingSize ?: 1.0
@@ -226,14 +225,14 @@ fun RecipesScreen(
             name = ed.name,
             unit = unit,
             initialAmount = ed.servings * size,
-            onDismiss = { editing = null },
+            onDismiss = { editingId = null },
             onConfirm = { amt ->
                 if (size > 0.0) viewModel.setServings(ed.foodId, amt / size)
-                editing = null
+                editingId = null
             },
             onRemove = {
                 viewModel.removeIngredient(ed.foodId)
-                editing = null
+                editingId = null
             }
         )
     }

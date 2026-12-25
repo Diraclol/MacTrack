@@ -18,7 +18,14 @@ class LogDateStore(private val now: () -> LocalDate = LocalDate::now) {
     private val _date = MutableStateFlow(_today.value)
     val date: StateFlow<LocalDate> = _date.asStateFlow()
 
-    private var followsToday = true
+    internal var followsToday = true
+        private set
+
+    // Restore both values before navigation applies the current screen's midnight policy.
+    internal fun restore(day: LocalDate, following: Boolean) {
+        _date.value = day
+        followsToday = following
+    }
 
     fun current(): LocalDate = _date.value
 

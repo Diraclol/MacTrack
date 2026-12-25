@@ -30,6 +30,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -57,7 +58,7 @@ private fun trimPct(x: Double): String = if (x % 1.0 == 0.0) x.toInt().toString(
 
 @Composable
 private fun BodyFatDialog(current: Double?, onSet: (Double?) -> Unit, onDismiss: () -> Unit) {
-    var text by remember { mutableStateOf(current?.let { trimPct(it) } ?: "") }
+    var text by rememberSaveable { mutableStateOf(current?.let { trimPct(it) } ?: "") }
     val percent = parseNumber(text, grouping = false)?.takeIf { it <= 100.0 }
     val valid = text.isBlank() || percent != null
     AlertDialog(
@@ -99,8 +100,8 @@ fun ProfileScreen(onBack: () -> Unit = {}, onReassessGoals: () -> Unit = {}, mod
     val avatarPhoto by themeViewModel.avatarPhotoPath.collectAsState()
     var showAvatarPicker by remember { mutableStateOf(false) }
     var showAvatarChooser by remember { mutableStateOf(false) }
-    var showNameDialog by remember { mutableStateOf(false) }
-    var showBodyFatDialog by remember { mutableStateOf(false) }
+    var showNameDialog by rememberSaveable { mutableStateOf(false) }
+    var showBodyFatDialog by rememberSaveable { mutableStateOf(false) }
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     // Pick a photo from the gallery, copy it into app storage, and use it as the avatar.
@@ -249,7 +250,7 @@ fun ProfileScreen(onBack: () -> Unit = {}, onReassessGoals: () -> Unit = {}, mod
     }
 
     if (showNameDialog) {
-        var name by remember { mutableStateOf(profile?.name.orEmpty()) }
+        var name by rememberSaveable { mutableStateOf(profile?.name.orEmpty()) }
         AlertDialog(
             onDismissRequest = { showNameDialog = false },
             title = { Text("Profile name") },
