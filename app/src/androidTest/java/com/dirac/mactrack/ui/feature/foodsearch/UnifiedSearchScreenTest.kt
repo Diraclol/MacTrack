@@ -15,6 +15,7 @@ import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.room.Room
@@ -51,6 +52,26 @@ import java.util.concurrent.atomic.AtomicInteger
 class UnifiedSearchScreenTest {
     @get:Rule
     val compose = createEmptyComposeRule()
+
+    @Test
+    fun quickAddKeepsDraftWhileBrowsingOtherTabs() {
+        val database = Room.inMemoryDatabaseBuilder(ApplicationProvider.getApplicationContext(), AppDatabase::class.java).build()
+        try {
+            ActivityScenario.launch(ComponentActivity::class.java).use { scenario ->
+                launchSearch(scenario, database, CartRepository(), LogDateStore())
+                compose.onNodeWithText("Quick").performScrollTo().performClick()
+                compose.onNodeWithText("Name (optional)").performTextInput("Lunch")
+                compose.onNodeWithText("Protein (g)").performScrollTo().performTextInput("25")
+                compose.onNodeWithText("All").performScrollTo().performClick()
+                compose.onNodeWithText("Quick add").assertDoesNotExist()
+                compose.onNodeWithText("Quick").performScrollTo().performClick()
+                compose.onNodeWithText("Lunch").assertExists()
+                compose.onNodeWithText("Macro sum: 100 kcal").assertExists()
+            }
+        } finally {
+            database.close()
+        }
+    }
 
     @Test
     fun headerAndQueueReviewUseSelectedDaysGoalsAndLogAtTargetHour() {
