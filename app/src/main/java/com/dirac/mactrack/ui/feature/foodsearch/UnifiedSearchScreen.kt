@@ -79,6 +79,7 @@ import com.dirac.mactrack.ui.common.CreateMenuItem
 import com.dirac.mactrack.ui.common.EmptyHint
 import com.dirac.mactrack.ui.common.FoodThumbnail
 import com.dirac.mactrack.ui.common.displayPortionAmount
+import com.dirac.mactrack.ui.common.logDestinationLabel
 import java.time.LocalTime
 import kotlin.math.roundToInt
 
@@ -127,10 +128,11 @@ fun UnifiedSearchScreen(
     val isPicker = picker.isNotBlank()
     val tabs = if (isPicker) listOf("All", "Foods") else TABS
     val searchHour = remember(targetHour) { targetHour ?: LocalTime.now().hour }
+    val selectedDate by viewModel.selectedDate.collectAsState()
+    val destination = logDestinationLabel(selectedDate, targetHour)
     val nutrition = if (isPicker) null else {
-        val date by viewModel.selectedDate.collectAsState()
         val dayNutrition by viewModel.dayNutrition.collectAsState()
-        dayNutrition?.takeIf { it.date == date }
+        dayNutrition?.takeIf { it.date == selectedDate }
     }
 
     var tab by rememberSaveable { mutableStateOf(0) }
@@ -171,6 +173,9 @@ fun UnifiedSearchScreen(
                     style = MaterialTheme.typography.titleLarge,
                     modifier = Modifier.semantics { heading() }
                 )
+                if (!isPicker) {
+                    Text(destination, style = MaterialTheme.typography.labelLarge)
+                }
                 if (nutrition != null) {
                     val remaining = nutrition.remaining?.kcal
                     val label = when {
@@ -311,6 +316,7 @@ fun UnifiedSearchScreen(
     if (showQueue && !isPicker) {
         QueuedFoodsSheet(
             items = cartItems,
+            destination = destination,
             remaining = nutrition?.remaining,
             hasDayNutrition = nutrition != null,
             canLog = canLog,

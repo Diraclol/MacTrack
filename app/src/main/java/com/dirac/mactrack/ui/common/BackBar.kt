@@ -1,5 +1,6 @@
 package com.dirac.mactrack.ui.common
 
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -21,12 +22,13 @@ import androidx.compose.ui.unit.dp
 
 // A pushed-screen top bar: a back arrow, a title, and an optional trailing `actions` slot (e.g. an
 // overflow menu) pinned to the right. The title takes the leftover width and ellipsizes rather than
-// wrapping, so a long name can't push the actions off-screen.
+// wrapping, so a long name can't push the actions off-screen. An optional `subtitle` sits under it.
 @Composable
 fun BackBar(
     title: String,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
+    subtitle: String? = null,
     actions: @Composable RowScope.() -> Unit = {}
 ) {
     Row(
@@ -42,13 +44,18 @@ fun BackBar(
         ) {
             Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
         }
-        Text(
-            title,
-            style = MaterialTheme.typography.titleLarge,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f).padding(start = 8.dp).semantics { heading() }
-        )
+        Column(modifier = Modifier.weight(1f).padding(start = 8.dp)) {
+            Text(
+                title,
+                style = MaterialTheme.typography.titleLarge,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.semantics { heading() }
+            )
+            if (subtitle != null) {
+                Text(subtitle, style = MaterialTheme.typography.labelLarge)
+            }
+        }
         actions()
     }
 }

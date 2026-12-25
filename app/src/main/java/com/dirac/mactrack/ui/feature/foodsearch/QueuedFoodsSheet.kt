@@ -61,6 +61,7 @@ import kotlin.math.roundToInt
 @Composable
 internal fun QueuedFoodsSheet(
     items: List<CartItem>,
+    destination: String,
     remaining: Nutrients?,
     hasDayNutrition: Boolean,
     canLog: Boolean,
@@ -102,7 +103,10 @@ internal fun QueuedFoodsSheet(
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 16.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                Text("Queued foods", style = MaterialTheme.typography.titleLarge)
+                Column {
+                    Text("Queued foods", style = MaterialTheme.typography.titleLarge)
+                    Text(destination, style = MaterialTheme.typography.labelLarge)
+                }
                 if (items.isEmpty()) {
                     Text("No foods queued.", color = MaterialTheme.colorScheme.onSurfaceVariant)
                 } else {

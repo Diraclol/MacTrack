@@ -49,6 +49,8 @@ class FoodDetailViewModel(
     goalRepository: GoalRepository
 ) : ViewModel() {
 
+    val selectedDate = logDateStore.date
+
     private val today: String = LocalDate.now().toString()
 
     private var loadedSourceType: String = "unknown"

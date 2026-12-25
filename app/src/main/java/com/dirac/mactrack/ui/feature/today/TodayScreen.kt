@@ -135,6 +135,7 @@ import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.Flow
 import com.dirac.mactrack.ui.common.NutrientTargets
+import com.dirac.mactrack.ui.common.hourLabel
 import com.dirac.mactrack.ui.common.oneDecimal
 
 // How a logged portion reads. If the unit label leads with a number (e.g. "15ml", "1 slice"),
@@ -145,12 +146,6 @@ private fun displayQuantity(amount: Double, label: String): String {
     val base = m?.groupValues?.get(1)?.toDoubleOrNull()
     return if (m != null && base != null) displayPortionAmount(base * amount) + m.groupValues[2]
     else "${displayPortionAmount(amount)} $label"
-}
-
-internal fun hourLabel(hour: Int): String {
-    val h12 = if (hour % 12 == 0) 12 else hour % 12
-    val ampm = if (hour < 12) "AM" else "PM"
-    return "$h12 $ampm"
 }
 
 private enum class BatchAction(val label: String) { Move("Move"), Paste("Paste"), Remove("Remove") }
