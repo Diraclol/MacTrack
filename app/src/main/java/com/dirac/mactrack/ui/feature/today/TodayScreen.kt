@@ -126,6 +126,7 @@ import com.dirac.mactrack.ui.theme.FiberColor
 import com.dirac.mactrack.ui.theme.CaffeineColor
 import com.dirac.mactrack.ui.theme.FoodLayoutSettings
 import com.dirac.mactrack.ui.theme.ThemeViewModel
+import com.dirac.mactrack.ui.theme.WeekStart
 import com.dirac.mactrack.ui.theme.FoodLogTotalsMode
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
@@ -203,6 +204,7 @@ fun TodayScreen(
     }
 
     var editingId by rememberSaveable(selectedDate) { mutableStateOf<String?>(null) }
+    val weekStart by themeViewModel.weekStart.collectAsState()
     // Not rememberPagerState: that restores its old page on return, undoing a change made in More.
     val totalsPager = remember {
         PagerState(currentPage = themeViewModel.foodLogTotalsMode.value.ordinal) { FoodLogTotalsMode.entries.size }
@@ -232,6 +234,7 @@ fun TodayScreen(
             selected = selectedDate,
             today = today,
             expanded = headerExpanded,
+            weekStart = weekStart,
             weekProgress = viewModel::weekCalorieProgress,
             onPrev = { viewModel.shiftDay(-1) },
             onNext = { viewModel.shiftDay(1) },
@@ -814,6 +817,7 @@ private fun DayNavigator(
     selected: LocalDate,
     today: LocalDate,
     expanded: Boolean,
+    weekStart: WeekStart,
     weekProgress: (LocalDate) -> Flow<Map<LocalDate, DayCalorieProgress>>,
     onPrev: () -> Unit,
     onNext: () -> Unit,
@@ -844,27 +848,27 @@ private fun DayNavigator(
                 Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = "Next day")
             }
         }
-        if (expanded) DayStrip(selected, today, weekProgress, onSelect)
+        // Keyed so a changed week start opens on the selected week, not on the old layout's saved page.
+        if (expanded) key(weekStart) { DayStrip(selected, today, weekStart, weekProgress, onSelect) }
     }
 }
 
-// Week-block strip: pages a whole week at a time (Mon-Sun) instead of a free scroll. The page holding
+// Week-block strip: pages a whole week at a time instead of a free scroll. The page holding
 // the selected day is shown; swiping moves in one-week jumps.
 @Composable
 private fun DayStrip(
     selected: LocalDate,
     today: LocalDate,
+    weekStart: WeekStart,
     weekProgress: (LocalDate) -> Flow<Map<LocalDate, DayCalorieProgress>>,
     onSelect: (LocalDate) -> Unit
 ) {
-    // Weeks start on Sunday.
-    val sunday = java.time.temporal.TemporalAdjusters.previousOrSame(java.time.DayOfWeek.SUNDAY)
-    val anchorSunday = remember(today) { today.with(sunday) }
+    val anchorWeek = weekStart.startOfWeek(today)
     val pageCount = 209            // ~2 years back and forward, in weeks
     val todayPage = 104
-    val selectedSunday = selected.with(sunday)
-    val selectedPage = remember(selected, anchorSunday) {
-        (todayPage + java.time.temporal.ChronoUnit.WEEKS.between(anchorSunday, selectedSunday).toInt())
+    val selectedWeek = weekStart.startOfWeek(selected)
+    val selectedPage = remember(selectedWeek, anchorWeek) {
+        (todayPage + java.time.temporal.ChronoUnit.WEEKS.between(anchorWeek, selectedWeek).toInt())
             .coerceIn(0, pageCount - 1)
     }
     val pagerState = rememberPagerState(initialPage = selectedPage) { pageCount }
@@ -872,12 +876,12 @@ private fun DayStrip(
         if (pagerState.currentPage != selectedPage) pagerState.animateScrollToPage(selectedPage)
     }
     HorizontalPager(state = pagerState, modifier = Modifier.fillMaxWidth()) { page ->
-        val weekSunday = anchorSunday.plusWeeks((page - todayPage).toLong())
-        val progress by remember(weekSunday, weekProgress) { weekProgress(weekSunday) }
+        val firstDay = anchorWeek.plusWeeks((page - todayPage).toLong())
+        val progress by remember(firstDay, weekProgress) { weekProgress(firstDay) }
             .collectAsState(initial = emptyMap())
         Row(horizontalArrangement = Arrangement.spacedBy(Spacing.small), modifier = Modifier.fillMaxWidth()) {
             (0L..6L).forEach { i ->
-                val d = weekSunday.plusDays(i)
+                val d = firstDay.plusDays(i)
                 DayCell(d, d == selected, d == today, progress[d], Modifier.weight(1f)) { onSelect(d) }
             }
         }

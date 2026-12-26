@@ -39,6 +39,9 @@ class ThemeViewModel(private val repository: ThemeRepository) : ViewModel() {
     val foodLogTotalsMode: StateFlow<FoodLogTotalsMode> = repository.foodLogTotalsMode
     fun setFoodLogTotalsMode(mode: FoodLogTotalsMode) = repository.setFoodLogTotalsMode(mode)
 
+    val weekStart: StateFlow<WeekStart> = repository.weekStart
+    fun setWeekStart(weekStart: WeekStart) = repository.setWeekStart(weekStart)
+
     val favoriteUnits: StateFlow<List<String>> = repository.favoriteUnits
     fun setFavoriteUnits(units: List<String>) = repository.setFavoriteUnits(units)
 

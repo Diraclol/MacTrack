@@ -72,6 +72,7 @@ import com.dirac.mactrack.ui.feature.profile.ProfileViewModel
 import com.dirac.mactrack.ui.theme.StartScreen
 import com.dirac.mactrack.ui.theme.ThemeMode
 import com.dirac.mactrack.ui.theme.ThemeViewModel
+import com.dirac.mactrack.ui.theme.WeekStart
 
 private fun pretty(name: String) = name.lowercase().replaceFirstChar { it.uppercase() }
 
@@ -90,6 +91,7 @@ fun MoreScreen(
     val statsViewModel: MoreStatsViewModel = viewModel(factory = MoreStatsViewModel.Factory)
     val themeMode by themeViewModel.mode.collectAsState()
     val startScreen by themeViewModel.startScreen.collectAsState()
+    val weekStart by themeViewModel.weekStart.collectAsState()
     val avatar by themeViewModel.avatar.collectAsState()
     val avatarPhoto by themeViewModel.avatarPhotoPath.collectAsState()
     val profile by profileViewModel.profile.collectAsState()
@@ -240,6 +242,16 @@ fun MoreScreen(
                                 selected = startScreen == s,
                                 onClick = { themeViewModel.setStartScreen(s) },
                                 label = { Text(if (s == StartScreen.DASHBOARD) "Dashboard" else "Food log") }
+                            )
+                        }
+                    }
+                    Text("Week starts on", style = MaterialTheme.typography.titleMedium)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        WeekStart.entries.forEach { start ->
+                            TrackerChip(
+                                selected = weekStart == start,
+                                onClick = { themeViewModel.setWeekStart(start) },
+                                label = { Text(start.label) }
                             )
                         }
                     }

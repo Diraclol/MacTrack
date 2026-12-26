@@ -9,6 +9,7 @@ import com.dirac.mactrack.ui.theme.FoodLogTotalsMode
 import com.dirac.mactrack.ui.theme.FoodTextSize
 import com.dirac.mactrack.ui.theme.StartScreen
 import com.dirac.mactrack.ui.theme.ThemeMode
+import com.dirac.mactrack.ui.theme.WeekStart
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -70,6 +71,16 @@ class ThemeRepository(context: Context) {
         if (_foodLogTotalsMode.value == mode) return
         prefs.edit().putString("food_log_totals_mode", mode.name).apply()
         _foodLogTotalsMode.value = mode
+    }
+
+    private val _weekStart = MutableStateFlow(
+        WeekStart.entries.firstOrNull { it.name == prefs.getString("week_start", null) } ?: WeekStart.Sunday
+    )
+    val weekStart: StateFlow<WeekStart> = _weekStart.asStateFlow()
+
+    fun setWeekStart(weekStart: WeekStart) {
+        prefs.edit().putString("week_start", weekStart.name).apply()
+        _weekStart.value = weekStart
     }
 
     // Up to 2 serving units the user pins to the FRONT of every food's serving picker. Stored as CSV
