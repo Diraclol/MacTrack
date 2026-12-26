@@ -1,5 +1,6 @@
 package com.dirac.mactrack.ui.feature.meals
 
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.ViewModelProvider.AndroidViewModelFactory.Companion.APPLICATION_KEY
@@ -28,7 +29,8 @@ class MealsViewModel(
     private val foodRepository: FoodRepository,
     private val mealTemplateRepository: MealTemplateRepository,
     private val ingredientBuilder: IngredientBuilderRepository,
-    private val editId: String?
+    private val editId: String?,
+    state: SavedStateHandle = SavedStateHandle()
 ) : ViewModel() {
 
     val isEditing: Boolean = editId != null
@@ -38,20 +40,20 @@ class MealsViewModel(
     val initialName: StateFlow<String?> = _initialName.asStateFlow()
 
     init {
-        // Fresh draft when creating; load the existing meal's foods when editing. Returning from the
-        // picker keeps the same back-stack entry (and this ViewModel), so this runs only once.
-        ingredientBuilder.clear()
-        if (editId != null) loadForEdit(editId)
+        val needsIngredients = ingredientBuilder.open(state, isEditing)
+        if (editId != null) loadForEdit(editId, needsIngredients)
     }
 
-    private fun loadForEdit(id: String) {
+    private fun loadForEdit(id: String, needsIngredients: Boolean) {
         viewModelScope.launch {
             val template = mealTemplateRepository.getTemplate(id) ?: return@launch
             _initialName.value = template.name
-            mealTemplateRepository.getItems(id).forEach { item ->
+            if (!needsIngredients) return@launch
+            val original = mealTemplateRepository.getItems(id).map { item ->
                 val name = foodRepository.getFood(item.foodId)?.name ?: "Food"
-                ingredientBuilder.set(item.foodId, name, item.amount)
+                DraftIngredient(item.foodId, name, item.amount)
             }
+            ingredientBuilder.finishLoading(original)
         }
     }
 
@@ -91,8 +93,8 @@ class MealsViewModel(
         val Factory: ViewModelProvider.Factory = viewModelFactory {
             initializer {
                 val app = this[APPLICATION_KEY] as MacTrackApplication
-                val editId: String? = createSavedStateHandle()["id"]
-                MealsViewModel(app.foodRepository, app.mealTemplateRepository, app.ingredientBuilder, editId)
+                val state = createSavedStateHandle()
+                MealsViewModel(app.foodRepository, app.mealTemplateRepository, app.ingredientBuilder, state["id"], state)
             }
         }
     }
