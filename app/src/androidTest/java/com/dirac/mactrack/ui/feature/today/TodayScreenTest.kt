@@ -30,10 +30,12 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.dirac.mactrack.data.AppDatabase
 import com.dirac.mactrack.data.entity.Goal
 import com.dirac.mactrack.data.entity.MealEntry
+import com.dirac.mactrack.data.entity.Recipe
 import com.dirac.mactrack.data.cnf.CnfRepository
 import com.dirac.mactrack.data.repository.FoodRepository
 import com.dirac.mactrack.data.repository.GoalRepository
 import com.dirac.mactrack.data.repository.MealEntryRepository
+import com.dirac.mactrack.data.repository.RecipeRepository
 import com.dirac.mactrack.data.repository.ThemeRepository
 import com.dirac.mactrack.data.session.LogDateStore
 import com.dirac.mactrack.ui.theme.MacTrackTheme
@@ -48,6 +50,7 @@ import org.junit.Assert.assertEquals
 import org.junit.runner.RunWith
 import java.time.DayOfWeek.SUNDAY
 import java.time.LocalDate
+import java.time.LocalDateTime
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.time.temporal.TemporalAdjusters.previousOrSame
@@ -68,6 +71,7 @@ class TodayScreenTest {
     }
     private var scenario: ActivityScenario<ComponentActivity>? = null
     private var requestedHour: Int? = null
+    private var editedRecipe: String? = null
 
     @Before
     fun launchFoodLog() {
@@ -104,6 +108,7 @@ class TodayScreenTest {
                             GoalRepository(database.goalDao()),
                             CnfRepository(activity.applicationContext),
                             FoodRepository(database.foodItemDao()),
+                            RecipeRepository(database.recipeDao()),
                             dateStore
                         )
                     }
@@ -111,7 +116,8 @@ class TodayScreenTest {
                         TodayScreen(
                             onOpenSearch = {},
                             onOpenSearchAtHour = { requestedHour = it },
-                            onOpenEntry = {}
+                            onOpenEntry = {},
+                            onEditRecipe = { editedRecipe = it }
                         )
                     }
                 }
@@ -204,6 +210,122 @@ class TodayScreenTest {
             compose.onAllNodesWithText("Greek yogurt").fetchSemanticsNodes().isEmpty()
         }
         assertNull(runBlocking { database.mealEntryDao().getById("test-yogurt") })
+    }
+
+    @Test
+    fun nowFillsInTheDestinationButMovesNothingUntilConfirmed() {
+        waitForText("Greek yogurt")
+        compose.onNodeWithContentDescription("Select entries").performClick()
+        compose.onNodeWithText("Greek yogurt").performClick()
+        compose.onNodeWithText("Move").performClick()
+        val before = LocalDateTime.now()
+        compose.onNodeWithText("Now").performClick()
+        val after = LocalDateTime.now()
+        compose.onNodeWithText("Keep original times").assertDoesNotExist()
+        val untouched = requireNotNull(runBlocking { database.mealEntryDao().getById("test-yogurt") })
+        assertEquals(startDate.toString() to 480, untouched.date to untouched.timeMinutes)
+
+        compose.onNode(hasText("Move") and hasAnyAncestor(isDialog())).performClick()
+        compose.waitUntil(timeoutMillis = 10_000) {
+            runBlocking { database.mealEntryDao().getById("test-yogurt") } != untouched
+        }
+        val moved = requireNotNull(runBlocking { database.mealEntryDao().getById("test-yogurt") })
+        check(moved.date to moved.timeMinutes in listOf(before, after).map { it.toLocalDate().toString() to it.hour * 60 })
+    }
+
+    @Test
+    fun editRecipeIsOfferedOnlyWhileTheRecipeExists() {
+        val chili = Recipe(id = "chili", name = "Chili")
+        runBlocking {
+            database.recipeDao().insertRecipe(chili)
+            val yogurt = requireNotNull(database.mealEntryDao().getById("test-yogurt"))
+            database.mealEntryDao().insert(
+                yogurt.copy(id = "test-chili", foodName = "Chili", sourceType = "recipe", sourceId = "chili")
+            )
+        }
+        waitForText("Chili")
+        compose.onNodeWithText("Chili").performClick()
+        waitForText("Edit recipe")
+        compose.onNodeWithText("Editing the recipe changes future logs only. Past entries stay the same.").assertIsDisplayed()
+        compose.onNodeWithText("Edit recipe").performClick()
+        compose.runOnIdle { assertEquals("chili", editedRecipe) }
+
+        val logged = runBlocking { database.mealEntryDao().getById("test-chili") }
+        runBlocking { RecipeRepository(database.recipeDao()).deleteRecipe(chili) }
+        compose.onNodeWithText("Chili").performClick()
+        waitForText("Done")
+        compose.waitUntil(timeoutMillis = 10_000) {
+            compose.onAllNodesWithText("Edit recipe").fetchSemanticsNodes().isEmpty()
+        }
+        assertEquals(logged, runBlocking { database.mealEntryDao().getById("test-chili") })
+    }
+
+    private fun yogurt() = runBlocking { database.mealEntryDao().getById("test-yogurt") }
+
+    private fun waitForYogurt(expected: MealEntry?) =
+        compose.waitUntil(timeoutMillis = 10_000) { yogurt() == expected }
+
+    @Test
+    fun undoRestoresASwipeDeletedEntryAndSitsAboveTheSearchDock() {
+        val original = yogurt()
+        waitForText("Greek yogurt")
+        invokeYogurtAction("Delete Greek yogurt")
+        waitForText("1 entry deleted")
+        val undo = compose.onNodeWithText("Undo").assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+        val dock = compose.onNodeWithText("Search for a food").fetchSemanticsNode().boundsInRoot
+        check(undo.bottom <= dock.top)
+        compose.onNodeWithText("Undo").performClick()
+        waitForYogurt(original)
+        compose.waitUntil(timeoutMillis = 10_000) {
+            compose.onAllNodesWithText("Undo").fetchSemanticsNodes().isEmpty()
+        }
+    }
+
+    // Gives the yogurt another hour to move to without showing all 24, which could scroll it away.
+    private fun addLunchAtNoon() {
+        val entry = requireNotNull(yogurt())
+        runBlocking { database.mealEntryDao().insert(entry.copy(id = "test-lunch", foodName = "Lunch", timeMinutes = 720)) }
+        waitForText("12 PM")
+    }
+
+    @Test
+    fun undoRestoresAnEntryMovedToAnotherHour() {
+        val original = yogurt()
+        addLunchAtNoon()
+        invokeYogurtAction("Move to 12 PM")
+        waitForText("1 entry moved")
+        assertEquals(720, yogurt()?.timeMinutes)
+        compose.onNodeWithText("Undo").performClick()
+        waitForYogurt(original)
+    }
+
+    @Test
+    fun undoOfAMoveKeepsAnEntryEditedSince() {
+        addLunchAtNoon()
+        invokeYogurtAction("Move to 12 PM")
+        waitForText("1 entry moved")
+        val edited = requireNotNull(yogurt()).let { it.copy(amount = 2.0, calories = 500.0, updatedAt = it.updatedAt + 1) }
+        runBlocking { database.mealEntryDao().insert(edited) }
+        compose.onNodeWithText("Undo").performClick()
+        waitForText("1 entry changed since, so left as is")
+        assertEquals(edited, yogurt())
+    }
+
+    @Test
+    fun undoOfAPasteRemovesOnlyTheCopies() {
+        val original = yogurt()
+        waitForText("Greek yogurt")
+        compose.onNodeWithContentDescription("Select entries").performClick()
+        compose.onNodeWithText("Greek yogurt").performClick()
+        compose.onNodeWithText("Copy").performClick()
+        compose.onNodeWithText("Paste").performClick()
+        compose.onNode(hasText("Paste") and hasAnyAncestor(isDialog())).performClick()
+        waitForText("1 entry pasted")
+        assertEquals(2, runBlocking { database.mealEntryDao().getAllOnce() }.size)
+        compose.onNodeWithText("Undo").performClick()
+        compose.waitUntil(timeoutMillis = 10_000) {
+            runBlocking { database.mealEntryDao().getAllOnce() } == listOfNotNull(original)
+        }
     }
 
     @Test
