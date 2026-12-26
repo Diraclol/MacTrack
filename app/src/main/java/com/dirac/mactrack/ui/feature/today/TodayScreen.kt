@@ -441,6 +441,7 @@ fun TodayScreen(
         FoodLogDestinationDialog(
             action = action.label,
             initialDate = selectedDate,
+            now = viewModel::currentSlot,
             onDismiss = { batchAction = null },
             onConfirm = { date, hour ->
                 batchAction = null

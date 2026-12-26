@@ -48,6 +48,7 @@ import org.junit.Assert.assertEquals
 import org.junit.runner.RunWith
 import java.time.DayOfWeek.SUNDAY
 import java.time.LocalDate
+import java.time.LocalDateTime
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.time.temporal.TemporalAdjusters.previousOrSame
@@ -204,6 +205,27 @@ class TodayScreenTest {
             compose.onAllNodesWithText("Greek yogurt").fetchSemanticsNodes().isEmpty()
         }
         assertNull(runBlocking { database.mealEntryDao().getById("test-yogurt") })
+    }
+
+    @Test
+    fun nowFillsInTheDestinationButMovesNothingUntilConfirmed() {
+        waitForText("Greek yogurt")
+        compose.onNodeWithContentDescription("Select entries").performClick()
+        compose.onNodeWithText("Greek yogurt").performClick()
+        compose.onNodeWithText("Move").performClick()
+        val before = LocalDateTime.now()
+        compose.onNodeWithText("Now").performClick()
+        val after = LocalDateTime.now()
+        compose.onNodeWithText("Keep original times").assertDoesNotExist()
+        val untouched = requireNotNull(runBlocking { database.mealEntryDao().getById("test-yogurt") })
+        assertEquals(startDate.toString() to 480, untouched.date to untouched.timeMinutes)
+
+        compose.onNode(hasText("Move") and hasAnyAncestor(isDialog())).performClick()
+        compose.waitUntil(timeoutMillis = 10_000) {
+            runBlocking { database.mealEntryDao().getById("test-yogurt") } != untouched
+        }
+        val moved = requireNotNull(runBlocking { database.mealEntryDao().getById("test-yogurt") })
+        check(moved.date to moved.timeMinutes in listOf(before, after).map { it.toLocalDate().toString() to it.hour * 60 })
     }
 
     @Test

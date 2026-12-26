@@ -59,6 +59,7 @@ class MealLogViewModel(
     fun selectDate(date: LocalDate) { logDateStore.set(date) }
     fun shiftDay(delta: Long) { logDateStore.set(logDateStore.current().plusDays(delta)) }
     fun goToToday() { logDateStore.today() }
+    internal fun currentSlot(): LogSlot = logDateStore.currentSlot()
 
     @OptIn(ExperimentalCoroutinesApi::class)
     val goal: StateFlow<Goal?> = logDateStore.date
