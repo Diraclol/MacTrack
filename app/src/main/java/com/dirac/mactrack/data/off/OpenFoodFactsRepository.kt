@@ -4,6 +4,7 @@ import com.dirac.mactrack.data.network.RequestPacer
 import com.dirac.mactrack.data.food.FoodDetail
 import com.dirac.mactrack.data.food.Nutrients
 import com.dirac.mactrack.data.food.PortionUnit
+import com.dirac.mactrack.data.food.labelNote
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -184,7 +185,25 @@ class OpenFoodFactsRepository internal constructor(
             name = name,
             units = units,
             defaultUnitLabel = serving.unitLabel,
-            defaultAmount = serving.defaultAmount
+            defaultAmount = serving.defaultAmount,
+            labelNote = labelNote(
+                kcal = n.numberOrNull("energy-kcal_100g"),
+                protein = n.numberOrNull("proteins_100g"),
+                carb = n.numberOrNull("carbohydrates_100g"),
+                fat = n.numberOrNull("fat_100g"),
+                fiber = n.numberOrNull("fiber_100g"),
+                alcoholic = isAlcoholic(product, n)
+            )
         )
+    }
+
+    // Tells a missing value apart from a listed 0.
+    private fun JSONObject.numberOrNull(key: String): Double? =
+        optDouble(key, Double.NaN).takeIf { it.isFinite() && it >= 0.0 }
+
+    private fun isAlcoholic(product: JSONObject, nutriments: JSONObject): Boolean {
+        if ((nutriments.numberOrNull("alcohol_100g") ?: 0.0) > 0.0) return true
+        val tags = product.optJSONArray("categories_tags") ?: return false
+        return (0 until tags.length()).any { tags.optString(it) == "en:alcoholic-beverages" }
     }
 }

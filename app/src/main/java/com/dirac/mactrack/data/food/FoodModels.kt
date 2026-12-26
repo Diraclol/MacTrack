@@ -43,7 +43,8 @@ data class FoodDetail(
     val name: String,
     val units: List<PortionUnit>,
     val defaultUnitLabel: String,
-    val defaultAmount: Double
+    val defaultAmount: Double,
+    val labelNote: LabelNote? = null   // set only for Open Food Facts foods
 )
 
 private fun isJunkMeasure(desc: String): Boolean {

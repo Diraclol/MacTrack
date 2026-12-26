@@ -53,6 +53,7 @@ import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.dirac.mactrack.data.food.foodEmoji
+import com.dirac.mactrack.data.food.LabelNote
 import com.dirac.mactrack.data.food.withFavoriteUnits
 import com.dirac.mactrack.ui.theme.ThemeViewModel
 import com.dirac.mactrack.ui.theme.ProteinColor
@@ -218,7 +219,7 @@ fun FoodDetailScreen(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            Text("${s.kcal.roundToInt()}", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
+                            Text(if (d.labelNote == LabelNote.NoCalories) "—" else "${s.kcal.roundToInt()}", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
                             Text("Calories", style = MaterialTheme.typography.labelSmall)
                         }
                         ShareRing("Protein", (pC / tot * 100).roundToInt(), s.protein, ProteinColor)
@@ -226,6 +227,8 @@ fun FoodDetailScreen(
                         ShareRing("Fat", (fC / tot * 100).roundToInt(), s.fat, FatColor)
                     }
                 }
+
+                d.labelNote?.let { LabelNoteCard(it) }
 
                 ContributionCard(
                     title = if (isEntry) "Contribution to Daily Goal" else "Contribution to Remaining Daily Macros",
@@ -356,6 +359,30 @@ internal fun BarcodeLookupDialog(
             else TextButton(onClick = onScanAgain) { Text("Scan again") }
         }
     )
+}
+
+// A neutral hint about the source data. It never blocks logging.
+@Composable
+internal fun LabelNoteCard(note: LabelNote) {
+    TrackerPanel(modifier = Modifier.fillMaxWidth()) {
+        Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(
+                when (note) {
+                    LabelNote.CaloriesDisagree -> "Check the label"
+                    LabelNote.NoCalories -> "No calories listed"
+                },
+                style = MaterialTheme.typography.titleSmall
+            )
+            Text(
+                when (note) {
+                    LabelNote.CaloriesDisagree -> "The listed calories don't match the protein, carbs and fat."
+                    LabelNote.NoCalories -> "Open Food Facts has no calories for this food, so it will be logged as 0."
+                },
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+    }
 }
 
 @Composable
