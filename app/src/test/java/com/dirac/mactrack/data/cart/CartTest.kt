@@ -6,10 +6,39 @@ import com.dirac.mactrack.data.food.Nutrients
 import com.dirac.mactrack.data.food.PortionUnit
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNull
 import org.junit.Test
 import java.time.LocalDate
 
 class CartTest {
+    @Test
+    fun taskRestoreKeepsExactPortionsAndSeparateDaysUntilCleared() {
+        val day = LocalDate.of(2026, 5, 1)
+        val next = day.plusDays(1)
+        val nutrients = Nutrients(1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0, 9.0, 10.0, 11.0)
+        val cup = PortionUnit("cup", nutrients, 230.0)
+        val scoop = PortionUnit("scoop", nutrients * 0.5, null)
+        val food = FoodDetail("Café", listOf(cup, scoop), "cup", 1.0)
+        val first = food.toCartItem(1.0 / 7, cup, "branded", "00123", keepExactQuantity = true)
+        val second = food.toCartItem(2.0, scoop, "quick", null)
+        val cart = CartRepository()
+        cart.forDay(day).addAll(listOf(first, second))
+        cart.forDay(next).add(second)
+
+        val restored = CartRepository()
+        restored.startTask(cart.saveTask())
+        assertEquals(listOf(first, second), restored.forDay(day).items.value)
+        assertEquals(listOf(second), restored.forDay(next).items.value)
+        restored.forDay(day).clear()
+        restored.startTask(restored.saveTask())
+        assertEquals(emptyList<CartItem>(), restored.forDay(day).items.value)
+        assertEquals(listOf(second), restored.forDay(next).items.value)
+
+        restored.startTask(null)
+        assertNull(restored.saveTask())
+        assertEquals(emptyList<CartItem>(), restored.forDay(next).items.value)
+    }
+
     @Test
     fun recentItemUsesLastPortionAndFrozenNutrition() {
         val entry = MealEntry(

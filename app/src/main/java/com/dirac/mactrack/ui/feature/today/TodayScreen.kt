@@ -202,7 +202,7 @@ fun TodayScreen(
         if (showEmptyHours) (0..23).toSet() else byHour.keys
     }
 
-    var editing by remember { mutableStateOf<MealEntry?>(null) }
+    var editingId by rememberSaveable(selectedDate) { mutableStateOf<String?>(null) }
     // Not rememberPagerState: that restores its old page on return, undoing a change made in More.
     val totalsPager = remember {
         PagerState(currentPage = themeViewModel.foodLogTotalsMode.value.ordinal) { FoodLogTotalsMode.entries.size }
@@ -376,7 +376,7 @@ fun TodayScreen(
                     } else FoodCard(
                         entry = entry,
                         foodLayout = foodLayout,
-                        onClick = { editing = entry },
+                        onClick = { editingId = entry.id },
                         onDelete = { viewModel.deleteEntry(entry) },
                         onMove = { targetHour -> viewModel.moveEntryToHour(entry, targetHour) },
                         otherHours = visibleHours - hour,
@@ -457,7 +457,7 @@ fun TodayScreen(
         )
     }
 
-    val e = editing
+    val e = entries.firstOrNull { it.id == editingId && it.date == selectedDate.toString() }
     if (e != null) {
         val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
         val editDetail by viewModel.editDetail.collectAsState()
@@ -467,11 +467,11 @@ fun TodayScreen(
         // Pinned serving units first (favourites feature). The snapshot has no gram basis, so it is
         // unchanged until the full detail loads and real portions arrive.
         val detail = remember(baseDetail, favoriteUnits) { baseDetail.withFavoriteUnits(favoriteUnits) }
-        val pad = remember(e) { PortionPadState(e.amount) }
-        var selectedUnit by remember(e) { mutableStateOf(e.unitLabel ?: e.unit) }
+        val pad = rememberSaveable(e.id, saver = PortionPadState.Saver) { PortionPadState(e.amount) }
+        var selectedUnit by rememberSaveable(e.id) { mutableStateOf(e.unitLabel ?: e.unit) }
         LaunchedEffect(e) { viewModel.loadEditDetail(e) }
         ModalBottomSheet(
-            onDismissRequest = { editing = null; viewModel.clearEditDetail() },
+            onDismissRequest = { editingId = null; viewModel.clearEditDetail() },
             sheetState = sheetState
         ) {
             Text(
@@ -515,13 +515,13 @@ fun TodayScreen(
                 onUnitSelect = { selectedUnit = it },
                 actions = listOf(
                     PadAction("Details", onClick = {
-                        editing = null
+                        editingId = null
                         viewModel.clearEditDetail()
                         onOpenEntry(e.id)
                     }),
                     PadAction("Done", primary = true, enabled = liveAmt != null, onClick = {
                         if (liveAmt != null) viewModel.updateEntry(e, liveAmt, liveUnit, pad.keepExactQuantity)
-                        editing = null
+                        editingId = null
                         viewModel.clearEditDetail()
                     })
                 ),

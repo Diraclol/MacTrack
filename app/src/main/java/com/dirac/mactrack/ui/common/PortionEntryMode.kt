@@ -3,6 +3,7 @@ package com.dirac.mactrack.ui.common
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.saveable.listSaver
 import com.dirac.mactrack.data.food.Nutrients
 import com.dirac.mactrack.data.food.PortionUnit
 import com.dirac.mactrack.data.food.portionAmountForTarget
@@ -43,6 +44,21 @@ internal class PortionPadState(initialAmount: Double) {
     val value: String get() = if (mode == PortionEntryMode.Amount) manualInput else targetInput
     val isTarget: Boolean get() = mode != PortionEntryMode.Amount
     val keepExactQuantity: Boolean get() = isTarget || manualAmount != manualInput.toDoubleOrNull()
+
+    companion object {
+        // Save the exact amount separately from the rounded text shown on the pad.
+        val Saver = listSaver<PortionPadState, Any>(
+            save = { listOf(it.manualAmount, it.manualInput, it.targetInput, it.mode.name, it.replaceOnInput) },
+            restore = {
+                PortionPadState(it[0] as Double).apply {
+                    manualInput = it[1] as String
+                    targetInput = it[2] as String
+                    mode = PortionEntryMode.valueOf(it[3] as String)
+                    replaceOnInput = it[4] as Boolean
+                }
+            }
+        )
+    }
 
     fun selectMode(next: PortionEntryMode) {
         if (mode == next) return

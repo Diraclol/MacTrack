@@ -27,7 +27,7 @@ import com.dirac.mactrack.data.entity.isValidWeightKg
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.KeyboardType
@@ -63,7 +63,7 @@ fun ReassessGoalsScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
     val currentGoal by goalViewModel.latestGoal.collectAsState()
 
     // null = show the chooser popup; "algo" or "custom" once chosen.
-    var mode by remember { mutableStateOf<String?>(null) }
+    var mode by rememberSaveable { mutableStateOf<String?>(null) }
 
     Column(
         modifier = modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
@@ -139,11 +139,11 @@ private fun AlgoReassess(
         return
     }
 
-    var activity by remember(p) { mutableStateOf(parseEnum(p.activityLevel, ActivityLevel.SEDENTARY)) }
-    var goal by remember(p) { mutableStateOf(parseEnum(p.goalType, GoalType.MAINTAIN)) }
-    var protein by remember(p) { mutableStateOf(parseEnum(p.proteinLevel, ProteinLevel.MODERATE)) }
-    var fat by remember(p) { mutableStateOf(parseEnum(p.fatLevel, FatLevel.MODERATE)) }
-    var showAdvancedGoals by remember { mutableStateOf(goal.advanced) }
+    var activity by rememberSaveable(p) { mutableStateOf(parseEnum(p.activityLevel, ActivityLevel.SEDENTARY)) }
+    var goal by rememberSaveable(p) { mutableStateOf(parseEnum(p.goalType, GoalType.MAINTAIN)) }
+    var protein by rememberSaveable(p) { mutableStateOf(parseEnum(p.proteinLevel, ProteinLevel.MODERATE)) }
+    var fat by rememberSaveable(p) { mutableStateOf(parseEnum(p.fatLevel, FatLevel.MODERATE)) }
+    var showAdvancedGoals by rememberSaveable { mutableStateOf(goal.advanced) }
 
     // Katch-McArdle when body fat is on file (most accurate), else Mifflin-St Jeor.
     val usingKatch = p.bodyFatPct != null && p.bodyFatPct > 0.0
@@ -192,18 +192,22 @@ internal fun CustomReassess(
     onSwitch: () -> Unit,
     onSave: (Double, Double, Double, Double) -> Unit
 ) {
-    var calStr by remember(calorie) { mutableStateOf(calorie?.roundToInt()?.toString() ?: "") }
-    var proteinStr by remember(proteinG) { mutableStateOf(proteinG?.roundToInt()?.toString() ?: "") }
-    var carbStr by remember(carbG) { mutableStateOf(carbG?.roundToInt()?.toString() ?: "") }
-    var fatStr by remember(fatG) { mutableStateOf(fatG?.roundToInt()?.toString() ?: "") }
+    var calDraft by rememberSaveable { mutableStateOf<String?>(null) }
+    val calStr = calDraft ?: calorie?.roundToInt()?.toString().orEmpty()
+    var proteinDraft by rememberSaveable { mutableStateOf<String?>(null) }
+    val proteinStr = proteinDraft ?: proteinG?.roundToInt()?.toString().orEmpty()
+    var carbDraft by rememberSaveable { mutableStateOf<String?>(null) }
+    val carbStr = carbDraft ?: carbG?.roundToInt()?.toString().orEmpty()
+    var fatDraft by rememberSaveable { mutableStateOf<String?>(null) }
+    val fatStr = fatDraft ?: fatG?.roundToInt()?.toString().orEmpty()
 
     Text("Custom (advanced)", style = MaterialTheme.typography.titleMedium)
     Text("Set your calorie and macro targets directly.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
 
-    NumField(calStr, { calStr = it }, "Calories")
-    NumField(proteinStr, { proteinStr = it }, "Protein (g)")
-    NumField(carbStr, { carbStr = it }, "Carbs (g)")
-    NumField(fatStr, { fatStr = it }, "Fat (g)")
+    NumField(calStr, { calDraft = it }, "Calories")
+    NumField(proteinStr, { proteinDraft = it }, "Protein (g)")
+    NumField(carbStr, { carbDraft = it }, "Carbs (g)")
+    NumField(fatStr, { fatDraft = it }, "Fat (g)")
 
     Button(
         onClick = {

@@ -26,7 +26,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
-import com.dirac.mactrack.data.builder.DraftIngredient
 import com.dirac.mactrack.data.food.foodIcon
 import com.dirac.mactrack.ui.common.BuilderEmptyState
 import com.dirac.mactrack.ui.common.CreateTopBar
@@ -59,7 +58,7 @@ fun MealsScreen(
     val initialName by viewModel.initialName.collectAsState()
 
     var mealName by rememberSaveable { mutableStateOf("") }
-    var editing by remember { mutableStateOf<DraftIngredient?>(null) }
+    var editingId by rememberSaveable { mutableStateOf<String?>(null) }
 
     // When editing, seed the name once from the loaded meal.
     var seeded by rememberSaveable { mutableStateOf(false) }
@@ -121,7 +120,7 @@ fun MealsScreen(
                                     carb = (food?.carbG ?: 0.0) * ing.servings,
                                     fat = (food?.fatG ?: 0.0) * ing.servings,
                                     calories = (food?.calories ?: 0.0) * ing.servings,
-                                    onClick = { editing = ing }
+                                    onClick = { editingId = ing.foodId }
                                 )
                                 HorizontalDivider()
                             }
@@ -156,7 +155,7 @@ fun MealsScreen(
         }
     }
 
-    val ed = editing
+    val ed = ingredients.firstOrNull { it.foodId == editingId }
     if (ed != null) {
         val food = foodsById[ed.foodId]
         val size = food?.servingSize ?: 1.0
@@ -165,14 +164,14 @@ fun MealsScreen(
             name = ed.name,
             unit = unit,
             initialAmount = ed.servings * size,
-            onDismiss = { editing = null },
+            onDismiss = { editingId = null },
             onConfirm = { amt ->
                 if (size > 0.0) viewModel.setServings(ed.foodId, amt / size)
-                editing = null
+                editingId = null
             },
             onRemove = {
                 viewModel.removeIngredient(ed.foodId)
-                editing = null
+                editingId = null
             }
         )
     }
