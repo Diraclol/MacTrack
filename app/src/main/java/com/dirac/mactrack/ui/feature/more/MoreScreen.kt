@@ -116,6 +116,7 @@ fun MoreScreen(
 
     val reminderEnabled by themeViewModel.reminderEnabled.collectAsState()
     val aiEnabled by themeViewModel.aiEnabled.collectAsState()
+    val gramsFirst by themeViewModel.gramsFirst.collectAsState()
     val dashboardWeightGraph by themeViewModel.dashboardWeightGraph.collectAsState()
     val foodLayout by themeViewModel.foodLayout.collectAsState()
     val totalsMode by themeViewModel.foodLogTotalsMode.collectAsState()
@@ -206,6 +207,22 @@ fun MoreScreen(
                 MoreLink("Weight", onOpenWeight)
                 MoreDivider()
                 MoreLink("Favorite serving units", onOpenFavoriteUnits)
+                MoreDivider()
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(16.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("Show grams first", style = MaterialTheme.typography.titleMedium)
+                        Text(
+                            "Start foods at 100 g. Foods you've logged start at your last portion.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Switch(checked = gramsFirst, onCheckedChange = { themeViewModel.setGramsFirst(it) })
+                }
             }
         }
         // Preferences

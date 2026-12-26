@@ -28,6 +28,23 @@ data class OffProduct(
     val hasDeclaredServing: Boolean = false
 )
 
+// The portions the full product will offer when opened, with the macros a search hit carries.
+fun OffProduct.asFoodDetail(): FoodDetail {
+    val perGram = Nutrients.ZERO.copy(
+        kcal = kcalPer100, protein = proteinPer100, carb = carbPer100, fat = fatPer100
+    ) * (1.0 / 100.0)
+    val serving = OffServing(defaultServingLabel, defaultGrams, defaultAmount, hasDeclaredServing)
+    return FoodDetail(name, offUnits(perGram, serving), defaultServingLabel, defaultAmount)
+}
+
+private fun offUnits(perGram: Nutrients, serving: OffServing): List<PortionUnit> = buildList {
+    if (serving.hasDeclaredServing) {
+        add(PortionUnit(serving.unitLabel, perGram * serving.grams, serving.grams))
+    }
+    add(PortionUnit("g", perGram, 1.0))
+    add(PortionUnit("oz", perGram * 28.3495, 28.3495))
+}
+
 // What a barcode lookup found. NotFound means Open Food Facts answered that it has no such product.
 // Unavailable means there was no usable answer, so the product may well exist.
 sealed interface OffLookup {
@@ -174,16 +191,9 @@ class OpenFoodFactsRepository internal constructor(
         val name = if (brand.isNotBlank()) "$baseName ($brand)" else baseName
 
         val serving = OffServingParser.parse(product)
-        val units = buildList {
-            if (serving.hasDeclaredServing) {
-                add(PortionUnit(serving.unitLabel, perGram * serving.grams, serving.grams))
-            }
-            add(PortionUnit("g", perGram, 1.0))
-            add(PortionUnit("oz", perGram * 28.3495, 28.3495))
-        }
         return FoodDetail(
             name = name,
-            units = units,
+            units = offUnits(perGram, serving),
             defaultUnitLabel = serving.unitLabel,
             defaultAmount = serving.defaultAmount,
             labelNote = labelNote(

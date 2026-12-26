@@ -42,6 +42,9 @@ class ThemeViewModel(private val repository: ThemeRepository) : ViewModel() {
     val favoriteUnits: StateFlow<List<String>> = repository.favoriteUnits
     fun setFavoriteUnits(units: List<String>) = repository.setFavoriteUnits(units)
 
+    val gramsFirst: StateFlow<Boolean> = repository.gramsFirst
+    fun setGramsFirst(enabled: Boolean) = repository.setGramsFirst(enabled)
+
     val reminderEnabled: StateFlow<Boolean> = repository.reminderEnabled
     fun setReminderEnabled(enabled: Boolean) = repository.setReminderEnabled(enabled)
 

@@ -17,6 +17,7 @@ import com.dirac.mactrack.data.food.FoodDetail
 import com.dirac.mactrack.data.food.PortionUnit
 import com.dirac.mactrack.data.food.cnfFoodDetail
 import com.dirac.mactrack.data.food.foodItemDetail
+import com.dirac.mactrack.data.food.withGramsFirst
 import com.dirac.mactrack.data.food.entryFoodDetail
 import com.dirac.mactrack.data.food.mealEntryDetail
 import com.dirac.mactrack.data.food.recipeDetail
@@ -35,6 +36,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -49,7 +51,8 @@ class FoodDetailViewModel(
     private val mealEntryRepository: MealEntryRepository,
     private val recipeRepository: RecipeRepository,
     private val logDateStore: LogDateStore,
-    goalRepository: GoalRepository
+    goalRepository: GoalRepository,
+    private val gramsFirst: StateFlow<Boolean> = MutableStateFlow(false)
 ) : ViewModel() {
 
     val selectedDate = logDateStore.date
@@ -58,6 +61,7 @@ class FoodDetailViewModel(
     private var loadedSourceType: String = "unknown"
     private var loadedSourceId: String? = null
     private var loadedEntry: MealEntry? = null
+    private var sourceDetail: FoodDetail? = null   // before "Show grams first" changes the portion
 
     private val _detail = MutableStateFlow<FoodDetail?>(null)
     val detail: StateFlow<FoodDetail?> = _detail.asStateFlow()
@@ -122,7 +126,11 @@ class FoodDetailViewModel(
                     else -> null
                 }
             }
-            _detail.value = d
+            val start = if (gramsFirst.value && loadedSourceType in listOf("cnf", "custom", "branded")) {
+                d?.withGramsFirst(mealEntryRepository.getLastLogged().first()[loadedSourceType to loadedSourceId.orEmpty()])
+            } else null
+            sourceDetail = d
+            _detail.value = start ?: d
             _lookupFailed.value = failed
             _loaded.value = true
         }
@@ -188,7 +196,7 @@ class FoodDetailViewModel(
     // the food (grams when known). A scanned (branded) food carries its barcode onto the copy, so a
     // corrected label can still match future scans.
     fun duplicateAsFood(onReady: (String) -> Unit) {
-        val d = _detail.value ?: return
+        val d = sourceDetail ?: return
         val u = d.units.find { it.label == d.defaultUnitLabel } ?: d.units.firstOrNull() ?: return
         val amt = if (d.defaultAmount > 0.0) d.defaultAmount else 1.0
         val per = u.per * amt
@@ -218,7 +226,7 @@ class FoodDetailViewModel(
         val Factory: ViewModelProvider.Factory = viewModelFactory {
             initializer {
                 val app = this[APPLICATION_KEY] as MacTrackApplication
-                FoodDetailViewModel(app.foodRepository, app.cnfRepository, app.openFoodFactsRepository, app.cartRepository, app.mealEntryRepository, app.recipeRepository, app.logDateStore, app.goalRepository)
+                FoodDetailViewModel(app.foodRepository, app.cnfRepository, app.openFoodFactsRepository, app.cartRepository, app.mealEntryRepository, app.recipeRepository, app.logDateStore, app.goalRepository, app.themeRepository.gramsFirst)
             }
         }
     }

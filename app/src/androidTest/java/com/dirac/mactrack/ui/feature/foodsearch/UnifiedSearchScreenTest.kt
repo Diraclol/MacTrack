@@ -43,6 +43,7 @@ import com.dirac.mactrack.data.session.SelectedDayPolicy
 import com.dirac.mactrack.ui.common.logDestinationLabel
 import com.dirac.mactrack.ui.theme.MacTrackTheme
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import org.junit.Assert.assertEquals
 import org.junit.Rule
@@ -361,6 +362,55 @@ class UnifiedSearchScreenTest {
         }
     }
 
+    @Test
+    fun gramsFirstRowsShowAndAddOneHundredGramsOrTheLastPortion() = checkFoodRows(
+        gramsFirst = true,
+        oats = "380 cal · 13P 67C 7F · per 100 g", oatsPortion = 100.0 to "g",
+        rice = "Last 2 serving · 260 cal · 5P 56C 1F", ricePortion = 2.0 to "serving"
+    )
+
+    @Test
+    fun rowsKeepTheirServingWhenGramsFirstIsOff() = checkFoodRows(
+        gramsFirst = false,
+        oats = "152 cal · 5P 27C 3F · per 40 g", oatsPortion = 1.0 to "serving",
+        rice = "130 cal · 3P 28C 0F · per 100 g", ricePortion = 1.0 to "serving"
+    )
+
+    // Both foods weigh a known amount; only rice has been logged before.
+    private fun checkFoodRows(
+        gramsFirst: Boolean, oats: String, oatsPortion: Pair<Double, String>, rice: String, ricePortion: Pair<Double, String>
+    ) {
+        val database = Room.inMemoryDatabaseBuilder(ApplicationProvider.getApplicationContext(), AppDatabase::class.java).build()
+        try {
+            runBlocking {
+                database.foodItemDao().upsert(FoodItem(id = "oats", name = "Oats", calories = 152.0, proteinG = 5.2,
+                    carbG = 26.8, fatG = 2.8, servingSize = 40.0, servingUnit = "g"))
+                database.foodItemDao().upsert(FoodItem(id = "rice", name = "Rice", calories = 130.0, proteinG = 2.7,
+                    carbG = 28.0, fatG = 0.3, servingSize = 100.0, servingUnit = "g"))
+                database.mealEntryDao().insert(MealEntry(date = "2026-05-01", timeMinutes = 720, foodName = "Rice",
+                    amount = 2.0, quantity = 200.0, unit = "g", calories = 260.0, proteinG = 5.4, carbG = 56.0,
+                    fatG = 0.6, sourceType = "custom", sourceId = "rice", unitLabel = "serving"))
+            }
+            val cart = CartRepository()
+            val dates = LogDateStore()
+            ActivityScenario.launch(ComponentActivity::class.java).use { scenario ->
+                launchSearch(scenario, database, cart, dates, gramsFirst = gramsFirst)
+                compose.onNodeWithText("Foods").performScrollTo().performClick()
+                for (line in listOf(oats, rice)) compose.waitUntil(10_000) {
+                    compose.onAllNodesWithText(line).fetchSemanticsNodes().isNotEmpty()
+                }
+                val items = cart.forDay(dates.current()).items
+                compose.onNodeWithContentDescription("Add Oats to cart").performClick()
+                compose.waitUntil(10_000) { items.value.size == 1 }
+                compose.onNodeWithContentDescription("Add Rice to cart").performClick()
+                compose.waitUntil(10_000) { items.value.size == 2 }
+                assertEquals(listOf(oatsPortion, ricePortion), items.value.map { it.amount to it.unitLabel })
+            }
+        } finally {
+            database.close()
+        }
+    }
+
     private fun launchSearch(
         scenario: ActivityScenario<ComponentActivity>,
         database: AppDatabase,
@@ -369,7 +419,8 @@ class UnifiedSearchScreenTest {
         onLogged: () -> Unit = {},
         onOpenAiPhoto: (() -> Unit)? = null,
         targetHour: Int? = 12,
-        picker: String = ""
+        picker: String = "",
+        gramsFirst: Boolean = false
     ) {
         scenario.onActivity { activity ->
             activity.setContent {
@@ -379,7 +430,7 @@ class UnifiedSearchScreenTest {
                         cart, MealEntryRepository(database.mealEntryDao()),
                         MealTemplateRepository(database.mealTemplateDao()), RecipeRepository(database.recipeDao()),
                         IngredientBuilderRepository(), dateStore, OpenFoodFactsRepository(),
-                        GoalRepository(database.goalDao())
+                        GoalRepository(database.goalDao()), gramsFirst = MutableStateFlow(gramsFirst)
                     )
                 }
                 MacTrackTheme {

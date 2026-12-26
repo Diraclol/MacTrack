@@ -241,3 +241,24 @@ fun FoodDetail.withFavoriteUnits(favoriteKeys: List<String>): FoodDetail {
     }
     return copy(units = ordered)
 }
+
+/**
+ * This food with the default portion used while "Show grams first" is on: the last logged portion, or
+ * 100 g for a food never logged. Returns null when the food should keep its own serving, because it
+ * has no gram unit or the last logged unit no longer exists. Not for recipes, which keep servings.
+ */
+fun FoodDetail.withGramsFirst(last: MealEntry?): FoodDetail? {
+    if (last == null) {
+        if (units.none { it.label == "g" && it.grams == 1.0 }) return null
+        return copy(defaultUnitLabel = "g", defaultAmount = 100.0)
+    }
+    val label = last.unitLabel ?: return null
+    if (!last.amount.isFinite() || last.amount <= 0.0) return null
+    // The unit may have been a pinned one that this food doesn't list itself.
+    val unit = withFavoriteUnits(listOf(label)).units.find { it.label == label } ?: return null
+    return copy(
+        units = (units + unit).distinctBy { it.label },
+        defaultUnitLabel = label,
+        defaultAmount = last.amount
+    )
+}
