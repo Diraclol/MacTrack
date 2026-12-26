@@ -1,5 +1,6 @@
 package com.dirac.mactrack.ui.feature.recipes
 
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.ViewModelProvider.AndroidViewModelFactory.Companion.APPLICATION_KEY
@@ -30,7 +31,8 @@ class RecipesViewModel(
     private val foodRepository: FoodRepository,
     private val recipeRepository: RecipeRepository,
     private val ingredientBuilder: IngredientBuilderRepository,
-    private val editId: String?
+    private val editId: String?,
+    state: SavedStateHandle = SavedStateHandle()
 ) : ViewModel() {
 
     val isEditing: Boolean = editId != null
@@ -40,18 +42,20 @@ class RecipesViewModel(
     val initial: StateFlow<Recipe?> = _initial.asStateFlow()
 
     init {
-        ingredientBuilder.clear()
-        if (editId != null) loadForEdit(editId)
+        val needsIngredients = ingredientBuilder.open(state, isEditing)
+        if (editId != null) loadForEdit(editId, needsIngredients)
     }
 
-    private fun loadForEdit(id: String) {
+    private fun loadForEdit(id: String, needsIngredients: Boolean) {
         viewModelScope.launch {
             val recipe = recipeRepository.getRecipe(id) ?: return@launch
             _initial.value = recipe
-            recipeRepository.getIngredients(id).forEach { ing ->
+            if (!needsIngredients) return@launch
+            val original = recipeRepository.getIngredients(id).map { ing ->
                 val name = foodRepository.getFood(ing.foodId)?.name ?: "Food"
-                ingredientBuilder.set(ing.foodId, name, ing.amount)
+                DraftIngredient(ing.foodId, name, ing.amount)
             }
+            ingredientBuilder.finishLoading(original)
         }
     }
 
@@ -98,8 +102,8 @@ class RecipesViewModel(
         val Factory: ViewModelProvider.Factory = viewModelFactory {
             initializer {
                 val app = this[APPLICATION_KEY] as MacTrackApplication
-                val editId: String? = createSavedStateHandle()["id"]
-                RecipesViewModel(app.foodRepository, app.recipeRepository, app.ingredientBuilder, editId)
+                val state = createSavedStateHandle()
+                RecipesViewModel(app.foodRepository, app.recipeRepository, app.ingredientBuilder, state["id"], state)
             }
         }
     }

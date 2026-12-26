@@ -32,6 +32,7 @@ class MainActivity : ComponentActivity() {
         outState.putLong("selectedDay", dates.current().toEpochDay())
         outState.putBoolean("followsToday", dates.followsToday)
         app.cartRepository.saveTask()?.let { outState.putByteArray("queuedFoods", it) }
+        app.ingredientBuilder.saveTask()?.let { outState.putBundle("ingredients", it) }
         super.onSaveInstanceState(outState)
     }
 
@@ -44,6 +45,8 @@ class MainActivity : ComponentActivity() {
         // or rebuilding one after the app process was reclaimed.
         if (lastNonConfigurationInstance == null) {
             app.cartRepository.startTask(savedInstanceState?.getByteArray("queuedFoods"))
+            // The picker can be restored before its parent editor is recreated.
+            app.ingredientBuilder.startTask(savedInstanceState?.getBundle("ingredients"))
         }
         if (savedInstanceState?.containsKey("selectedDay") == true) {
             dates.restore(
