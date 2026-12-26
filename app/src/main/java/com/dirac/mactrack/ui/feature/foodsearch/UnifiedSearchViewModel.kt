@@ -98,7 +98,13 @@ class UnifiedSearchViewModel(
     val favorites: StateFlow<List<FoodItem>> = foodRepository.getFavorites()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
-    // Saved meals (repeatable sets of foods) for the Meals tab.
+    // Watch the ingredient tables too, since a repair can leave the parent name unchanged.
+    val incompleteRecipes = recipeRepository.repairIds()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val incompleteMeals = mealTemplateRepository.repairIds()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
     val templates: StateFlow<List<MealTemplate>> = mealTemplateRepository.getTemplates()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
@@ -275,11 +281,11 @@ class UnifiedSearchViewModel(
     // so meals flow through the same cart -> Log path as individual foods.
     fun addTemplateToCart(templateId: String) {
         queueFoods {
-            mealTemplateRepository.getItems(templateId).mapNotNull { item ->
-                val food = foodRepository.getFood(item.foodId) ?: return@mapNotNull null
+            mealTemplateRepository.getItems(templateId).map { item ->
+                val food = foodRepository.getFood(item.foodId) ?: return@queueFoods emptyList()
                 val detail = foodItemDetail(food)
                 val unit = detail.units.find { it.label == detail.defaultUnitLabel }
-                    ?: detail.units.firstOrNull() ?: return@mapNotNull null
+                    ?: detail.units.firstOrNull() ?: return@queueFoods emptyList()
                 detail.toCartItem(item.amount, unit, "custom", food.id)
             }
         }

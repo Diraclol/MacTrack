@@ -136,7 +136,7 @@ class FoodMappersTest {
             RecipeIngredient(recipeId = "r", foodId = "a", amount = 2.0),
             RecipeIngredient(recipeId = "r", foodId = "b", amount = 1.0)
         )
-        val detail = recipeDetail(recipe, ingredients, foods)
+        val detail = requireNotNull(recipeDetail(recipe, ingredients, foods))
         // total = 100*2 + 50*1 = 250 kcal, 25 g protein; per serving (÷2) = 125 kcal, 12.5 g.
         assertEquals(1, detail.units.size)
         assertEquals("serving", detail.units[0].label)
@@ -150,7 +150,7 @@ class FoodMappersTest {
         val foods = mapOf("a" to food("a", cal = 100.0))
         val recipe = Recipe(id = "r", name = "Loaf", makesServings = 2.0, cookedWeightG = 500.0)
         val ingredients = listOf(RecipeIngredient(recipeId = "r", foodId = "a", amount = 5.0))
-        val detail = recipeDetail(recipe, ingredients, foods)
+        val detail = requireNotNull(recipeDetail(recipe, ingredients, foods))
         // total = 500 kcal; per serving = 250 kcal over 250 g; per gram = 500/500 = 1 kcal/g.
         assertEquals(2, detail.units.size)
         assertEquals(250.0, detail.units[0].per.kcal, 0.0001)
@@ -161,16 +161,15 @@ class FoodMappersTest {
     }
 
     @Test
-    fun recipeDetail_skipsIngredientsWhoseFoodIsMissing() {
+    fun recipeDetail_rejectsIncompleteAndEmptyRecipes() {
         val foods = mapOf("a" to food("a", cal = 100.0))
         val recipe = Recipe(id = "r", name = "Partial", makesServings = 1.0)
         val ingredients = listOf(
             RecipeIngredient(recipeId = "r", foodId = "a", amount = 1.0),
             RecipeIngredient(recipeId = "r", foodId = "gone", amount = 3.0)
         )
-        val detail = recipeDetail(recipe, ingredients, foods)
-        // Only "a" contributes; the missing food is skipped, not counted as zero-and-crash.
-        assertEquals(100.0, detail.units[0].per.kcal, 0.0001)
+        org.junit.Assert.assertNull(recipeDetail(recipe, ingredients, foods))
+        org.junit.Assert.assertNull(recipeDetail(recipe, emptyList(), foods))
     }
 
     // --- stagePortion ---

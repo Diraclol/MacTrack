@@ -150,9 +150,10 @@ fun recipeDetail(
     recipe: Recipe,
     ingredients: List<RecipeIngredient>,
     foodsById: Map<String, FoodItem>
-): FoodDetail {
+): FoodDetail? {
+    if (ingredients.isEmpty()) return null
     val total = ingredients.fold(Nutrients.ZERO) { acc, ing ->
-        val food = foodsById[ing.foodId] ?: return@fold acc
+        val food = foodsById[ing.foodId] ?: return null
         val perServing = Nutrients(
             food.calories, food.proteinG, food.carbG, food.fatG, food.fiberG, food.sugarG,
             food.satFatG, food.sodiumMg, food.potassiumMg, food.cholesterolMg, food.caffeineMg

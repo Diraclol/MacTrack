@@ -6,6 +6,7 @@ import com.dirac.mactrack.data.entity.RecipeIngredient
 import kotlinx.coroutines.flow.Flow
 
 class RecipeRepository(private val dao: RecipeDao) {
+    fun repairIds(): Flow<List<String>> = dao.repairIds()
     fun getRecipes(): Flow<List<Recipe>> = dao.getRecipes()
     suspend fun getRecipe(id: String): Recipe? = dao.getRecipe(id)
     suspend fun getIngredients(recipeId: String): List<RecipeIngredient> = dao.getIngredients(recipeId)
@@ -42,11 +43,12 @@ class RecipeRepository(private val dao: RecipeDao) {
         ingredients: List<Pair<String, Double>>
     ) {
         val existing = dao.getRecipe(id) ?: return
-        dao.insertRecipe(existing.copy(name = name, makesServings = makesServings, cookedWeightG = cookedWeightG, emoji = emoji))
-        dao.deleteIngredientsFor(id)
-        ingredients.forEach { (foodId, amount) ->
-            dao.insertIngredient(RecipeIngredient(recipeId = id, foodId = foodId, amount = amount))
-        }
+        dao.replaceContents(
+            existing.copy(name = name, makesServings = makesServings, cookedWeightG = cookedWeightG, emoji = emoji),
+            ingredients.map { (foodId, amount) ->
+                RecipeIngredient(recipeId = id, foodId = foodId, amount = amount)
+            }
+        )
     }
 
     suspend fun deleteRecipe(recipe: Recipe) {

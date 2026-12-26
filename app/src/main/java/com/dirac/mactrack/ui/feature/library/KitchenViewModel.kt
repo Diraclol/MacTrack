@@ -15,13 +15,11 @@ import com.dirac.mactrack.data.food.recipeDetail
 import com.dirac.mactrack.data.repository.FoodRepository
 import com.dirac.mactrack.data.repository.MealTemplateRepository
 import com.dirac.mactrack.data.repository.RecipeRepository
-import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
@@ -33,7 +31,8 @@ data class MealSummary(
     val proteinG: Double,
     val carbG: Double,
     val fatG: Double,
-    val icons: List<String>
+    val icons: List<String>,
+    val needsRepair: Boolean
 )
 
 // A saved recipe plus its PER-SERVING macros (total ingredients / makesServings) and the icons of its
@@ -44,7 +43,8 @@ data class RecipeSummary(
     val proteinG: Double,
     val carbG: Double,
     val fatG: Double,
-    val icons: List<String>
+    val icons: List<String>,
+    val needsRepair: Boolean
 )
 
 // Browse-side ViewModel for the Kitchen: saved foods, meals, and recipes, filtered by a query.
@@ -68,48 +68,42 @@ class KitchenViewModel(
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     // Meals with their foods summed. Recomputes when the query, meals, or foods change; loads
-    // each meal's items off the main thread via mapLatest (cancels a stale recompute).
-    @OptIn(ExperimentalCoroutinesApi::class)
+    // each meal's items again after repair, even if the name stays the same.
     val meals: StateFlow<List<MealSummary>> =
-        combine(_query, allMeals, allFoods) { q, meals, foods -> Triple(q, meals, foods) }
-            .mapLatest { (q, meals, foods) ->
-                val byId = foods.associateBy { it.id }
-                val filtered = if (q.isBlank()) meals else meals.filter { it.name.contains(q, ignoreCase = true) }
-                filtered.map { tpl ->
-                    var kcal = 0.0; var p = 0.0; var c = 0.0; var f = 0.0
-                    val icons = mutableListOf<String>()
-                    mealTemplateRepository.getItems(tpl.id).forEach { item ->
-                        val food = byId[item.foodId] ?: return@forEach
-                        kcal += food.calories * item.amount
-                        p += food.proteinG * item.amount
-                        c += food.carbG * item.amount
-                        f += food.fatG * item.amount
-                        icons.add(foodIcon(food.emoji, food.name))
-                    }
-                    MealSummary(tpl, kcal, p, c, f, icons)
+        combine(_query, allMeals, allFoods, mealTemplateRepository.repairIds()) { q, meals, foods, incomplete ->
+            val byId = foods.associateBy { it.id }
+            val filtered = if (q.isBlank()) meals else meals.filter { it.name.contains(q, ignoreCase = true) }
+            filtered.map { tpl ->
+                var kcal = 0.0; var p = 0.0; var c = 0.0; var f = 0.0
+                val icons = mutableListOf<String>()
+                mealTemplateRepository.getItems(tpl.id).forEach { item ->
+                    val food = byId[item.foodId] ?: return@forEach
+                    kcal += food.calories * item.amount
+                    p += food.proteinG * item.amount
+                    c += food.carbG * item.amount
+                    f += food.fatG * item.amount
+                    icons.add(foodIcon(food.emoji, food.name))
                 }
+                MealSummary(tpl, kcal, p, c, f, icons, tpl.id in incomplete)
             }
-            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+        }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     private val allRecipes: StateFlow<List<Recipe>> = recipeRepository.getRecipes()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     // Recipes with their PER-SERVING macros, computed from the current ingredient foods via
     // recipeDetail (so editing an ingredient food is reflected). Recomputes off the main thread.
-    @OptIn(ExperimentalCoroutinesApi::class)
     val recipes: StateFlow<List<RecipeSummary>> =
-        combine(_query, allRecipes, allFoods) { q, recipes, foods -> Triple(q, recipes, foods) }
-            .mapLatest { (q, recipes, foods) ->
-                val byId = foods.associateBy { it.id }
-                val filtered = if (q.isBlank()) recipes else recipes.filter { it.name.contains(q, ignoreCase = true) }
-                filtered.map { r ->
-                    val ings = recipeRepository.getIngredients(r.id)
-                    val per = recipeDetail(r, ings, byId).units.firstOrNull()?.per
-                    val icons = ings.mapNotNull { byId[it.foodId] }.map { foodIcon(it.emoji, it.name) }
-                    RecipeSummary(r, per?.kcal ?: 0.0, per?.protein ?: 0.0, per?.carb ?: 0.0, per?.fat ?: 0.0, icons)
-                }
+        combine(_query, allRecipes, allFoods, recipeRepository.repairIds()) { q, recipes, foods, incomplete ->
+            val byId = foods.associateBy { it.id }
+            val filtered = if (q.isBlank()) recipes else recipes.filter { it.name.contains(q, ignoreCase = true) }
+            filtered.map { r ->
+                val ings = recipeRepository.getIngredients(r.id)
+                val per = recipeDetail(r, ings, byId)?.units?.firstOrNull()?.per
+                val icons = ings.mapNotNull { byId[it.foodId] }.map { foodIcon(it.emoji, it.name) }
+                RecipeSummary(r, per?.kcal ?: 0.0, per?.protein ?: 0.0, per?.carb ?: 0.0, per?.fat ?: 0.0, icons, r.id in incomplete)
             }
-            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+        }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     fun onQueryChange(q: String) { _query.value = q }
 

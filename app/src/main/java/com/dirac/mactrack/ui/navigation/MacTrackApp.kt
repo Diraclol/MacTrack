@@ -340,6 +340,8 @@ fun MacTrackApp() {
                     picker = picker,
                     targetHour = hour,
                     onDonePicking = { navController.popBackStack() },
+                    onRepairMeal = { navController.navigate("edit_meal/$it") },
+                    onRepairRecipe = { navController.navigate("edit_recipe/$it") },
                     onCreateFood = { navController.navigate("create_food") },
                     onCreateMeal = { navController.navigate("create_meal") },
                     onCreateRecipe = { navController.navigate("create_recipe") },

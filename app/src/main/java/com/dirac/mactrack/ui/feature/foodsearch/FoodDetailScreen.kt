@@ -96,6 +96,12 @@ fun FoodDetailScreen(
         Box(modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
             when {
                 !loaded -> Text("Loading…")
+                source == "recipe" -> AlertDialog(
+                    onDismissRequest = onBack,
+                    title = { Text("Recipe unavailable") },
+                    text = { Text("Check the ingredients in Kitchen before logging this recipe.") },
+                    confirmButton = { TextButton(onClick = onBack) { Text("Back") } }
+                )
                 // A scanned/looked-up barcode that Open Food Facts doesn't know: offer to scan again
                 // or create a food carrying this barcode.
                 source == "branded" -> AlertDialog(

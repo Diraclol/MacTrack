@@ -6,6 +6,7 @@ import com.dirac.mactrack.data.entity.MealTemplateItem
 import kotlinx.coroutines.flow.Flow
 
 class MealTemplateRepository(private val dao: MealTemplateDao) {
+    fun repairIds(): Flow<List<String>> = dao.repairIds()
     fun getTemplates(): Flow<List<MealTemplate>> = dao.getTemplates()
     suspend fun getTemplate(id: String): MealTemplate? = dao.getTemplate(id)
     suspend fun getItems(templateId: String): List<MealTemplateItem> = dao.getItems(templateId)
@@ -24,11 +25,12 @@ class MealTemplateRepository(private val dao: MealTemplateDao) {
     // items. insertTemplate uses REPLACE, so re-inserting the copied row updates it.
     suspend fun updateTemplate(id: String, name: String, items: List<Pair<String, Double>>) {
         val existing = dao.getTemplate(id) ?: return
-        dao.insertTemplate(existing.copy(name = name))
-        dao.deleteItemsFor(id)
-        items.forEach { (foodId, amount) ->
-            dao.insertItem(MealTemplateItem(templateId = id, foodId = foodId, amount = amount))
-        }
+        dao.replaceContents(
+            existing.copy(name = name),
+            items.map { (foodId, amount) ->
+                MealTemplateItem(templateId = id, foodId = foodId, amount = amount)
+            }
+        )
     }
 
     suspend fun deleteTemplate(template: MealTemplate) {

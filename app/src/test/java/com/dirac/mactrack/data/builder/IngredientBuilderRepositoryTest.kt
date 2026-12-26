@@ -7,6 +7,17 @@ import org.junit.Test
 // The in-memory draft that backs the Create Meal / Create Recipe ingredient picker. Pure logic on a
 // StateFlow, so it is exercised synchronously via `.items.value`.
 class IngredientBuilderRepositoryTest {
+    @Test
+    fun replacingWithAnExistingFoodCombinesServings() {
+        val repo = IngredientBuilderRepository()
+        repo.add("a", "Apple")
+        repo.add("b", "Banana")
+        repo.add("gone", "Missing")
+        repo.setServings("gone", 1.25)
+        repo.replace("gone", "a", "Apple")
+        assertEquals(listOf(DraftIngredient("a", "Apple", 2.25), DraftIngredient("b", "Banana")), repo.items.value)
+    }
+
 
     @Test
     fun startsEmpty() {

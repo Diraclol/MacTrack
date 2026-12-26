@@ -21,6 +21,7 @@ import com.dirac.mactrack.ui.feature.recipes.RecipesScreen
 import com.dirac.mactrack.ui.feature.recipes.RecipesViewModel
 import com.dirac.mactrack.ui.theme.MacTrackTheme
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.flow.first
 import org.junit.*
 
 class DeleteFoodTest {
@@ -115,6 +116,63 @@ class DeleteFoodTest {
             requestDelete("Food", food.name)
             compose.onNodeWithText("and 1 more", substring = true).assertIsDisplayed()
         }
+    }
+
+    @Test fun replaceMissingRecipeFoodPreservesServingsAndHistory() {
+        val entry = MealEntry(date = "2026-12-24", timeMinutes = 480, foodName = recipe.name, amount = 1.0,
+            calories = 720.0, proteinG = 1.0, carbG = 19.0, fatG = 0.0,
+            sourceType = "recipe", sourceId = recipe.id, unitLabel = "serving")
+        runBlocking {
+            db.mealEntryDao().insert(entry)
+            db.foodItemDao().delete(food)
+            foods.addFood(food.copy(id = "new", name = "Apple", calories = 80.0))
+            Assert.assertEquals(listOf(recipe.id), recipes.repairIds().first())
+            Assert.assertEquals(listOf(meal.id), meals.repairIds().first())
+        }
+        show({
+            viewModel { RecipesViewModel(foods, recipes, IngredientBuilderRepository(), recipe.id) }
+            RecipesScreen()
+        }) {
+            waitFor("Replace")
+            compose.onNodeWithText("Save").assertIsNotEnabled()
+            compose.onNodeWithText("Replace").performScrollTo().performClick()
+            compose.onNodeWithText("Apple").performClick()
+            compose.onNodeWithText("Save").assertIsEnabled()
+            runBlocking { Assert.assertEquals(food.id, recipes.getIngredients(recipe.id).single().foodId) }
+            compose.onNodeWithText("Save").performClick()
+            compose.waitUntil(10_000) { runBlocking { recipes.repairIds().first().isEmpty() } }
+            runBlocking {
+                val row = recipes.getIngredients(recipe.id).single()
+                Assert.assertEquals("new", row.foodId)
+                Assert.assertEquals(1.0, row.amount, 0.0)
+                Assert.assertEquals(entry, db.mealEntryDao().getById(entry.id))
+            }
+        }
+    }
+
+    @Test fun removeMissingMealFoodKeepsValidRows() {
+        runBlocking {
+            db.mealTemplateDao().insertItem(MealTemplateItem(templateId = meal.id, foodId = "gone", amount = 1.25))
+            Assert.assertEquals(listOf(meal.id), meals.repairIds().first())
+        }
+        show({
+            viewModel { MealsViewModel(foods, meals, IngredientBuilderRepository(), meal.id) }
+            MealsScreen()
+        }) {
+            waitFor("Remove")
+            compose.onNodeWithText("Save").assertIsNotEnabled()
+            compose.onNodeWithText("Missing ingredient · 1.25 servings").assertExists()
+            compose.onNodeWithText("Remove").performScrollTo().performClick()
+            compose.onNodeWithText("Save").performClick()
+            compose.waitUntil(10_000) { runBlocking { meals.repairIds().first().isEmpty() } }
+            runBlocking { Assert.assertEquals(food.id, meals.getItems(meal.id).single().foodId) }
+        }
+    }
+
+    @Test fun emptyParentsNeedRepair() = runBlocking {
+        foods.deleteFood(food)
+        Assert.assertEquals(listOf(recipe.id), recipes.repairIds().first())
+        Assert.assertEquals(listOf(meal.id), meals.repairIds().first())
     }
 
     @Test fun recipeEditorAsksFirst() = show({

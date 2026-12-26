@@ -17,6 +17,7 @@ import androidx.compose.runtime.Composable
 import com.dirac.mactrack.ui.common.DeleteConfirmation
 import com.dirac.mactrack.ui.common.DeleteRequest
 import androidx.compose.runtime.LaunchedEffect
+import com.dirac.mactrack.ui.common.MissingIngredientRow
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -67,8 +68,9 @@ fun MealsScreen(
         if (n != null && !seeded) { mealName = n; seeded = true }
     }
 
-    val foodsById = foods.associateBy { it.id }
-    val canSave = mealName.isNotBlank() && ingredients.isNotEmpty()
+    val foodsById = foods.orEmpty().associateBy { it.id }
+    val complete = foods != null && ingredients.all { it.foodId in foodsById }
+    val canSave = complete && mealName.isNotBlank() && ingredients.isNotEmpty()
 
     Column(modifier = modifier.fillMaxSize()) {
         CreateTopBar(
@@ -100,26 +102,44 @@ fun MealsScreen(
                     Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         SectionCardHeader("Foods", onAddFoods)
                         if (ingredients.isEmpty()) {
-                            BuilderEmptyState("Add foods to start building your meal", "Add Food", onAddFoods)
+                            BuilderEmptyState(
+                                if (viewModel.isEditing) "Add at least one food to save and log this meal."
+                                else "Add foods to start building your meal",
+                                "Add Food", onAddFoods
+                            )
                         } else {
                             val p = ingredients.sumOf { (foodsById[it.foodId]?.proteinG ?: 0.0) * it.servings }
                             val c = ingredients.sumOf { (foodsById[it.foodId]?.carbG ?: 0.0) * it.servings }
                             val f = ingredients.sumOf { (foodsById[it.foodId]?.fatG ?: 0.0) * it.servings }
                             val cal = ingredients.sumOf { (foodsById[it.foodId]?.calories ?: 0.0) * it.servings }
-                            MacroPills(p, c, f, cal)
+                            if (complete) MacroPills(p, c, f, cal)
+                            else if (foods != null) Text(
+                                "Replace or remove missing ingredients before saving.",
+                                color = MaterialTheme.colorScheme.error
+                            )
                             HorizontalDivider()
                             ingredients.forEach { ing ->
                                 val food = foodsById[ing.foodId]
-                                val size = food?.servingSize ?: 1.0
-                                val unit = food?.servingUnit ?: "serving"
+                                if (food == null) {
+                                    if (foods != null) MissingIngredientRow(
+                                        servings = ing.servings,
+                                        foods = foods.orEmpty(),
+                                        onReplace = { viewModel.replaceIngredient(ing.foodId, it) },
+                                        onRemove = { viewModel.removeIngredient(ing.foodId) }
+                                    )
+                                    HorizontalDivider()
+                                    return@forEach
+                                }
+                                val size = food.servingSize
+                                val unit = food.servingUnit
                                 IngredientDisplayRow(
-                                    icon = foodIcon(food?.emoji, ing.name),
+                                    icon = foodIcon(food.emoji, ing.name),
                                     name = ing.name,
                                     amountLabel = "${amountText(ing.servings * size)} $unit",
-                                    protein = (food?.proteinG ?: 0.0) * ing.servings,
-                                    carb = (food?.carbG ?: 0.0) * ing.servings,
-                                    fat = (food?.fatG ?: 0.0) * ing.servings,
-                                    calories = (food?.calories ?: 0.0) * ing.servings,
+                                    protein = food.proteinG * ing.servings,
+                                    carb = food.carbG * ing.servings,
+                                    fat = food.fatG * ing.servings,
+                                    calories = food.calories * ing.servings,
                                     onClick = { editingId = ing.foodId }
                                 )
                                 HorizontalDivider()
