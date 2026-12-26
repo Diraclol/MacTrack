@@ -26,6 +26,7 @@ import com.dirac.mactrack.data.food.foodItemDetail
 import com.dirac.mactrack.data.food.Nutrients
 import com.dirac.mactrack.data.food.PortionUnit
 import com.dirac.mactrack.data.food.pickPreferredCnfMeasure
+import com.dirac.mactrack.data.off.OffLookup
 import com.dirac.mactrack.data.off.OffProduct
 import com.dirac.mactrack.data.off.OpenFoodFactsRepository
 import com.dirac.mactrack.data.repository.FoodRepository
@@ -220,7 +221,7 @@ class UnifiedSearchViewModel(
             val detail = when (source) {
                 "cnf" -> cnfRepository.getFood(id.toIntOrNull() ?: -1)?.let { cnfFoodDetail(it, cnfRepository.measures(it.code)) }
                 "custom" -> foodRepository.getFood(id)?.let { foodItemDetail(it) }
-                "branded" -> openFoodFactsRepository.lookup(id)
+                "branded" -> (openFoodFactsRepository.lookup(id) as? OffLookup.Found)?.food
                 else -> null
             } ?: return@queueFoods emptyList()
             val unit = detail.units.find { it.label == detail.defaultUnitLabel }

@@ -21,6 +21,7 @@ import com.dirac.mactrack.data.food.entryFoodDetail
 import com.dirac.mactrack.data.food.mealEntryDetail
 import com.dirac.mactrack.data.food.recipeDetail
 import com.dirac.mactrack.data.food.stagePortion
+import com.dirac.mactrack.data.off.OffLookup
 import com.dirac.mactrack.data.off.OpenFoodFactsRepository
 import com.dirac.mactrack.data.session.LogDateStore
 import com.dirac.mactrack.data.repository.FoodRepository
@@ -29,6 +30,7 @@ import com.dirac.mactrack.data.repository.MealEntryRepository
 import com.dirac.mactrack.data.repository.RecipeRepository
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -61,9 +63,14 @@ class FoodDetailViewModel(
     val detail: StateFlow<FoodDetail?> = _detail.asStateFlow()
 
     // False while a load is in flight; true once it finishes (so the screen can tell "loading"
-    // apart from "loaded but nothing found" -- e.g. an offline or unknown barcode).
+    // apart from "loaded but nothing found" -- e.g. an unknown barcode).
     private val _loaded = MutableStateFlow(false)
     val loaded: StateFlow<Boolean> = _loaded.asStateFlow()
+
+    // True when the last barcode load got no answer from Open Food Facts, so the food may still exist.
+    private val _lookupFailed = MutableStateFlow(false)
+    val lookupFailed: StateFlow<Boolean> = _lookupFailed.asStateFlow()
+    private var loadJob: Job? = null
 
     // The goal and entries of the day being logged to (or of the opened entry), not always today.
     @OptIn(ExperimentalCoroutinesApi::class)
@@ -79,7 +86,9 @@ class FoodDetailViewModel(
         loadedSourceType = source
         loadedSourceId = id
         _loaded.value = false
-        viewModelScope.launch {
+        loadJob?.cancel()
+        loadJob = viewModelScope.launch {
+            var failed = false
             val d = withContext(Dispatchers.IO) {
                 when (source) {
                     "cnf" -> cnfRepository.getFood(id.toIntOrNull() ?: -1)?.let { f ->
@@ -100,7 +109,9 @@ class FoodDetailViewModel(
                             loadedSourceId = saved.id
                             foodItemDetail(saved)
                         } else {
-                            openFoodFactsRepository.lookup(id)
+                            val result = openFoodFactsRepository.lookup(id)
+                            failed = result == OffLookup.Unavailable
+                            (result as? OffLookup.Found)?.food
                         }
                     }
                     "entry" -> {
@@ -112,6 +123,7 @@ class FoodDetailViewModel(
                 }
             }
             _detail.value = d
+            _lookupFailed.value = failed
             _loaded.value = true
         }
     }

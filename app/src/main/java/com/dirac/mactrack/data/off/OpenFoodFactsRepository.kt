@@ -4,6 +4,7 @@ import com.dirac.mactrack.data.network.RequestPacer
 import com.dirac.mactrack.data.food.FoodDetail
 import com.dirac.mactrack.data.food.Nutrients
 import com.dirac.mactrack.data.food.PortionUnit
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
@@ -26,24 +27,72 @@ data class OffProduct(
     val hasDeclaredServing: Boolean = false
 )
 
-// Looks up a barcode against Open Food Facts -- the "branded" food source. Online-only: on no
-// network, a non-200, or a missing product it returns null, and the caller falls back to the
-// offline CNF + saved foods. No new dependency: JVM HttpURLConnection + Android's org.json.
-class OpenFoodFactsRepository {
+// What a barcode lookup found. NotFound means Open Food Facts answered that it has no such product.
+// Unavailable means there was no usable answer, so the product may well exist.
+sealed interface OffLookup {
+    data class Found(val food: FoodDetail) : OffLookup
+    data object NotFound : OffLookup
+    data object Unavailable : OffLookup
+}
+
+internal enum class OffAnswer { Product, Unknown, Failed }
+
+// An unknown but valid barcode comes back as HTTP 404. A malformed one is a 200 with status 0.
+// Anything else (rate limit, server error, a body without a status) says nothing about the product.
+internal fun offAnswer(httpCode: Int, status: Int?): OffAnswer = when {
+    httpCode == 404 || (httpCode == 200 && status == 0) -> OffAnswer.Unknown
+    httpCode == 200 && status == 1 -> OffAnswer.Product
+    else -> OffAnswer.Failed
+}
+
+// body is only read for a 200.
+internal class HttpReply(val code: Int, val body: String?)
+
+private fun httpGet(url: String, readTimeoutMillis: Int): HttpReply {
+    val conn = URL(url).openConnection() as HttpURLConnection
+    try {
+        conn.requestMethod = "GET"
+        conn.connectTimeout = 8000
+        conn.readTimeout = readTimeoutMillis
+        conn.setRequestProperty("User-Agent", "MacTrack/0.1 (Android)")
+        val code = conn.responseCode
+        return HttpReply(code, if (code == 200) conn.inputStream.bufferedReader().use { it.readText() } else null)
+    } finally {
+        conn.disconnect()
+    }
+}
+
+// Looks up foods in Open Food Facts -- the "branded" food source. Online-only.
+// No new dependency: JVM HttpURLConnection + Android's org.json. Tests replace `get`.
+class OpenFoodFactsRepository internal constructor(
+    private val get: (url: String, readTimeoutMillis: Int) -> HttpReply
+) {
+    constructor() : this(::httpGet)
 
     // OFF currently allows 10 searches/minute and 15 product reads/minute per IP. Leave a small
     // margin at minute boundaries. The application shares this repository across search, scan and AI.
     private val searchPacer = RequestPacer(intervalMillis = 6_100)
     private val productPacer = RequestPacer(intervalMillis = 4_100)
 
-    suspend fun lookup(barcode: String): FoodDetail? = withContext(Dispatchers.IO) {
+    suspend fun lookup(barcode: String): OffLookup = withContext(Dispatchers.IO) {
         val digits = barcode.filter { it.isDigit() }
-        if (digits.isEmpty()) return@withContext null
+        if (digits.isEmpty()) return@withContext OffLookup.NotFound
         productPacer.awaitTurn()
-        val json = fetch(digits) ?: return@withContext null
-        if (json.optInt("status", 0) != 1) return@withContext null
-        val product = json.optJSONObject("product") ?: return@withContext null
-        toFoodDetail(barcode, product)
+        try {
+            val reply = get("https://world.openfoodfacts.org/api/v2/product/$digits.json", 8000)
+            val json = reply.body?.let(::JSONObject)
+            when (offAnswer(reply.code, json?.optInt("status", -1))) {
+                OffAnswer.Product -> json?.optJSONObject("product")
+                    ?.let { OffLookup.Found(toFoodDetail(barcode, it)) }
+                    ?: OffLookup.Unavailable
+                OffAnswer.Unknown -> OffLookup.NotFound
+                OffAnswer.Failed -> OffLookup.Unavailable
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            OffLookup.Unavailable // No connection, a timeout, or a body that isn't JSON.
+        }
     }
 
     // Search Open Food Facts by NAME (so branded/day-to-day items appear when typed, not only by
@@ -84,55 +133,22 @@ class OpenFoodFactsRepository {
         out
     }
 
-    private fun fetchSearch(query: String, limit: Int): JSONObject? {
-        var conn: HttpURLConnection? = null
-        return try {
-            val encoded = URLEncoder.encode(query, "UTF-8")
-            val url = URL(
-                "https://world.openfoodfacts.org/cgi/search.pl?search_terms=$encoded" +
-                    "&search_simple=1&action=process&json=1&page_size=$limit" +
-                    "&fields=code,product_name,product_name_en,brands,nutriments,serving_size,serving_quantity,serving_quantity_unit"
-            )
-            conn = (url.openConnection() as HttpURLConnection).apply {
-                requestMethod = "GET"
-                connectTimeout = 8000
-                readTimeout = 10000
-                setRequestProperty("User-Agent", "MacTrack/0.1 (Android)")
-            }
-            if (conn.responseCode != 200) return null
-            val body = conn.inputStream.bufferedReader().use { it.readText() }
-            JSONObject(body)
-        } catch (e: Exception) {
-            null
-        } finally {
-            conn?.disconnect()
-        }
+    private fun fetchSearch(query: String, limit: Int): JSONObject? = try {
+        val encoded = URLEncoder.encode(query, "UTF-8")
+        get(
+            "https://world.openfoodfacts.org/cgi/search.pl?search_terms=$encoded" +
+                "&search_simple=1&action=process&json=1&page_size=$limit" +
+                "&fields=code,product_name,product_name_en,brands,nutriments,serving_size,serving_quantity,serving_quantity_unit",
+            10_000
+        ).body?.let(::JSONObject)
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        null
     }
 
-    private fun fetch(barcode: String): JSONObject? {
-        val digits = barcode.filter { it.isDigit() }
-        if (digits.isEmpty()) return null
-        var conn: HttpURLConnection? = null
-        return try {
-            val url = URL("https://world.openfoodfacts.org/api/v2/product/$digits.json")
-            conn = (url.openConnection() as HttpURLConnection).apply {
-                requestMethod = "GET"
-                connectTimeout = 8000
-                readTimeout = 8000
-                setRequestProperty("User-Agent", "MacTrack/0.1 (Android)")
-            }
-            if (conn.responseCode != 200) return null
-            val body = conn.inputStream.bufferedReader().use { it.readText() }
-            JSONObject(body)
-        } catch (e: Exception) {
-            null
-        } finally {
-            conn?.disconnect()
-        }
-    }
-
-    private fun toFoodDetail(barcode: String, product: JSONObject): FoodDetail? {
-        val n = product.optJSONObject("nutriments") ?: return null
+    private fun toFoodDetail(barcode: String, product: JSONObject): FoodDetail {
+        val n = product.optJSONObject("nutriments") ?: JSONObject()
         // Per-100g values. Macros/fiber/sugar/satfat are grams; OFF sodium_100g is grams -> mg.
         // OFF's potassium/cholesterol coverage and units are inconsistent, so leave them 0 for
         // now rather than risk order-of-magnitude errors.

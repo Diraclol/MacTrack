@@ -1,5 +1,6 @@
 package com.dirac.mactrack.ui.feature.foodsearch
 
+import android.content.ClipData
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -18,6 +19,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -38,6 +40,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -45,6 +48,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.platform.ClipEntry
+import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.dirac.mactrack.data.food.foodEmoji
@@ -61,6 +66,7 @@ import com.dirac.mactrack.ui.common.PadAction
 import com.dirac.mactrack.ui.common.PortionPadState
 import com.dirac.mactrack.ui.common.displayPortionAmount
 import com.dirac.mactrack.ui.common.logDestinationLabel
+import kotlinx.coroutines.launch
 import java.time.LocalTime
 import kotlin.math.roundToInt
 
@@ -82,6 +88,7 @@ fun FoodDetailScreen(
     val detail by viewModel.detail.collectAsState()
     val favoriteUnits by themeViewModel.favoriteUnits.collectAsState()
     val loaded by viewModel.loaded.collectAsState()
+    val lookupFailed by viewModel.lookupFailed.collectAsState()
     val goal by viewModel.goal.collectAsState()
     val selectedDate by viewModel.selectedDate.collectAsState()
     val today by viewModel.today.collectAsState()
@@ -102,14 +109,13 @@ fun FoodDetailScreen(
                     text = { Text("Check the ingredients in Kitchen before logging this recipe.") },
                     confirmButton = { TextButton(onClick = onBack) { Text("Back") } }
                 )
-                // A scanned/looked-up barcode that Open Food Facts doesn't know: offer to scan again
-                // or create a food carrying this barcode.
-                source == "branded" -> AlertDialog(
-                    onDismissRequest = onBack,
-                    title = { Text("Barcode not recognized") },
-                    text = { Text("We couldn't find this barcode in Open Food Facts. Scan again, or create a food with this barcode.") },
-                    confirmButton = { TextButton(onClick = { onCreateFoodWithBarcode(id) }) { Text("Create food") } },
-                    dismissButton = { TextButton(onClick = onScanAgain) { Text("Scan again") } }
+                source == "branded" -> BarcodeLookupDialog(
+                    barcode = id,
+                    lookupFailed = lookupFailed,
+                    onRetry = { viewModel.load(source, id) },
+                    onCreateFood = { onCreateFoodWithBarcode(id) },
+                    onScanAgain = onScanAgain,
+                    onDismiss = onBack
                 )
                 else -> Text("Couldn't find that food.")
             }
@@ -308,6 +314,48 @@ fun FoodDetailScreen(
             }
         }
     }
+}
+
+// A barcode with no food to show: either Open Food Facts doesn't have it, or it couldn't be asked.
+@Composable
+internal fun BarcodeLookupDialog(
+    barcode: String,
+    lookupFailed: Boolean,
+    onRetry: () -> Unit,
+    onCreateFood: () -> Unit,
+    onScanAgain: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    val clipboard = LocalClipboard.current
+    val scope = rememberCoroutineScope()
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(if (lookupFailed) "Couldn't reach Open Food Facts" else "Barcode not recognized") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    if (lookupFailed) "Check your connection and try again. This food may already be listed there."
+                    else "We couldn't find this barcode in Open Food Facts. Scan again, or create a food with this barcode."
+                )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(barcode, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+                    IconButton(onClick = {
+                        scope.launch { clipboard.setClipEntry(ClipEntry(ClipData.newPlainText("Barcode", barcode))) }
+                    }) {
+                        Icon(Icons.Filled.ContentCopy, contentDescription = "Copy barcode")
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            if (lookupFailed) Button(onClick = onRetry) { Text("Try again") }
+            else TextButton(onClick = onCreateFood) { Text("Create food") }
+        },
+        dismissButton = {
+            if (lookupFailed) TextButton(onClick = onCreateFood) { Text("Create food") }
+            else TextButton(onClick = onScanAgain) { Text("Scan again") }
+        }
+    )
 }
 
 @Composable
