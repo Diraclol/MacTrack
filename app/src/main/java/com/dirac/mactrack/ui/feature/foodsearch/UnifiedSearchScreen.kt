@@ -105,6 +105,8 @@ fun UnifiedSearchScreen(
     onCreateFood: () -> Unit = {},
     onCreateMeal: () -> Unit = {},
     onCreateRecipe: () -> Unit = {},
+    onRepairMeal: (String) -> Unit = {},
+    onRepairRecipe: (String) -> Unit = {},
     onScanBarcode: () -> Unit = {},
     onOpenAiPhoto: (() -> Unit)? = null,
     modifier: Modifier = Modifier
@@ -234,8 +236,8 @@ fun UnifiedSearchScreen(
             when (tab) {
                 0 -> AllTab(query, recent, custom, common, branded, searchingBranded, onOpenFood, viewModel, isPicker, searchHour)
                 1 -> FoodsTab(savedFoods, onOpenFood, viewModel, isPicker)
-                2 -> MealsTab(query, templates, viewModel)
-                3 -> RecipesTab(query, recipes, onOpenFood)
+                2 -> MealsTab(query, templates, viewModel, onRepairMeal)
+                3 -> RecipesTab(query, recipes, onOpenFood, viewModel, onRepairRecipe)
                 else -> quickAddState.SaveableStateProvider("quick-add") {
                     QuickAddTab(viewModel, targetHour, onLoggedCart)
                 }
@@ -535,8 +537,10 @@ private fun FoodsTab(
 private fun MealsTab(
     query: String,
     templates: List<com.dirac.mactrack.data.entity.MealTemplate>,
-    viewModel: UnifiedSearchViewModel
+    viewModel: UnifiedSearchViewModel,
+    onRepair: (String) -> Unit
 ) {
+    val incomplete by viewModel.incompleteMeals.collectAsState()
     val shown = if (query.isBlank()) templates
         else templates.filter { it.name.contains(query.trim(), ignoreCase = true) }
     LazyColumn(
@@ -559,7 +563,9 @@ private fun MealsTab(
                 ) {
                     Text("🍱", style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(end = 12.dp))
                     Text(template.name, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
-                    IconButton(onClick = { viewModel.addTemplateToCart(template.id) }) {
+                    if (template.id in incomplete) {
+                        TextButton(onClick = { onRepair(template.id) }) { Text("Repair") }
+                    } else IconButton(onClick = { viewModel.addTemplateToCart(template.id) }) {
                         Icon(Icons.Filled.Add, contentDescription = "Add ${template.name} to cart")
                     }
                 }
@@ -572,8 +578,11 @@ private fun MealsTab(
 private fun RecipesTab(
     query: String,
     recipes: List<com.dirac.mactrack.data.entity.Recipe>,
-    onOpenFood: (String, String) -> Unit
+    onOpenFood: (String, String) -> Unit,
+    viewModel: UnifiedSearchViewModel,
+    onRepair: (String) -> Unit
 ) {
+    val incomplete by viewModel.incompleteRecipes.collectAsState()
     val shown = if (query.isBlank()) recipes
         else recipes.filter { it.name.contains(query.trim(), ignoreCase = true) }
     LazyColumn(
@@ -589,14 +598,18 @@ private fun RecipesTab(
             }
         }
         items(items = shown, key = { it.id }) { recipe ->
+            val needsRepair = recipe.id in incomplete
+            val open = { if (needsRepair) onRepair(recipe.id) else onOpenFood("recipe", recipe.id) }
             Card(modifier = Modifier.fillMaxWidth()) {
                 Row(
-                    modifier = Modifier.fillMaxWidth().clickable { onOpenFood("recipe", recipe.id) }.padding(horizontal = 12.dp, vertical = 10.dp),
+                    modifier = Modifier.fillMaxWidth().clickable(onClick = open).padding(horizontal = 12.dp, vertical = 10.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(foodIcon(recipe.emoji, recipe.name), style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(end = 12.dp))
                     Text(recipe.name, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
-                    IconButton(onClick = { onOpenFood("recipe", recipe.id) }) {
+                    if (needsRepair) {
+                        TextButton(onClick = open) { Text("Repair") }
+                    } else IconButton(onClick = open) {
                         Icon(Icons.Filled.Add, contentDescription = "Log ${recipe.name}")
                     }
                 }

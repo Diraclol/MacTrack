@@ -324,6 +324,43 @@ class UnifiedSearchScreenTest {
         }
     }
 
+    @Test
+    fun incompleteItemsOfferRepairAndNeverQueueAPartialMeal() {
+        val database = Room.inMemoryDatabaseBuilder(ApplicationProvider.getApplicationContext(), AppDatabase::class.java).build()
+        try {
+            val meals = MealTemplateRepository(database.mealTemplateDao())
+            val items = listOf("a" to 1.0, "missing" to 2.0)
+            val id = runBlocking {
+                FoodRepository(database.foodItemDao()).addFood(
+                    FoodItem(id = "a", name = "Apple", calories = 80.0, proteinG = 0.0, carbG = 20.0, fatG = 0.0)
+                )
+                meals.saveTemplate("Lunch", items)
+                RecipeRepository(database.recipeDao()).saveRecipe("Pie", 1.0, null, null, items)
+                meals.getTemplates().first().single().id
+            }
+            val cart = CartRepository()
+            val dates = LogDateStore()
+            ActivityScenario.launch(ComponentActivity::class.java).use { scenario ->
+                launchSearch(scenario, database, cart, dates)
+                compose.onNodeWithText("Meals").performScrollTo().performClick()
+                compose.waitUntil(10_000) { compose.onAllNodesWithText("Repair").fetchSemanticsNodes().isNotEmpty() }
+                compose.onNodeWithContentDescription("Add Lunch to cart").assertDoesNotExist()
+                lateinit var vm: UnifiedSearchViewModel
+                scenario.onActivity { activity ->
+                    vm = ViewModelProvider(activity)[UnifiedSearchViewModel::class.java]
+                    vm.addTemplateToCart(id)
+                }
+                compose.waitUntil(10_000) { !vm.hasQueuedFoods(dates.current()) }
+                assertEquals(0, cart.forDay(dates.current()).items.value.size)
+                compose.onNodeWithText("Recipes").performScrollTo().performClick()
+                compose.waitUntil(10_000) { compose.onAllNodesWithText("Repair").fetchSemanticsNodes().isNotEmpty() }
+                compose.onNodeWithContentDescription("Log Pie").assertDoesNotExist()
+            }
+        } finally {
+            database.close()
+        }
+    }
+
     private fun launchSearch(
         scenario: ActivityScenario<ComponentActivity>,
         database: AppDatabase,

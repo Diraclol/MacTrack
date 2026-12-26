@@ -59,13 +59,15 @@ class RecipesViewModel(
         }
     }
 
-    val foods: StateFlow<List<FoodItem>> = foodRepository.getAllFoods()
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+    val foods: StateFlow<List<FoodItem>?> = foodRepository.getAllFoods()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
 
     val ingredients: StateFlow<List<DraftIngredient>> = ingredientBuilder.items
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     fun setServings(foodId: String, servings: Double) = ingredientBuilder.setServings(foodId, servings)
+
+    fun replaceIngredient(id: String, food: FoodItem) = ingredientBuilder.replace(id, food.id, food.name)
 
     fun removeIngredient(foodId: String) = ingredientBuilder.remove(foodId)
 

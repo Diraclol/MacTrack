@@ -81,13 +81,27 @@ class IngredientBuilderRepository {
 
     // Publish the initial list atomically so a task snapshot never saves a partial Room load.
     internal fun finishLoading(original: List<DraftIngredient>) {
-        val rows = original.associateByTo(linkedMapOf()) { it.foodId }
-        for (pick in items.value) {
+        val rows = linkedMapOf<String, DraftIngredient>()
+        for (pick in original + items.value) {
             val existing = rows[pick.foodId]
             rows[pick.foodId] = pick.copy(servings = pick.servings + (existing?.servings ?: 0.0))
         }
         _items.value = rows.values.toList()
         loaded = true
+    }
+
+    // Replacing with a food already in the draft combines both serving counts.
+    fun replace(missingId: String, replacementId: String, name: String) {
+        val rows = items.value
+        val missing = rows.firstOrNull { it.foodId == missingId } ?: return
+        val existing = rows.firstOrNull { it.foodId == replacementId }
+        _items.value = if (existing == null) {
+            rows.map { if (it == missing) DraftIngredient(replacementId, name, it.servings) else it }
+        } else {
+            rows.filterNot { it.foodId == missingId }.map {
+                if (it == existing) it.copy(servings = it.servings + missing.servings) else it
+            }
+        }
     }
 
     fun remove(foodId: String) {

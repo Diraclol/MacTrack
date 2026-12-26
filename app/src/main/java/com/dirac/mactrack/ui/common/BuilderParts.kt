@@ -7,6 +7,9 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
@@ -39,6 +42,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.unit.dp
+import com.dirac.mactrack.data.entity.FoodItem
 import com.dirac.mactrack.ui.theme.ProteinColor
 import com.dirac.mactrack.ui.theme.CarbColor
 import com.dirac.mactrack.ui.theme.FatColor
@@ -52,6 +56,56 @@ import kotlin.math.roundToInt
 
 private fun amountText(x: Double): String =
     if (x % 1.0 == 0.0) x.toInt().toString() else (kotlin.math.round(x * 100.0) / 100.0).toString()
+
+@Composable
+fun MissingIngredientRow(
+    servings: Double,
+    foods: List<FoodItem>,
+    onReplace: (FoodItem) -> Unit,
+    onRemove: () -> Unit
+) {
+    var choosing by rememberSaveable { mutableStateOf(false) }
+    val quantity = if (servings == 1.0) "1 serving" else "${amountText(servings)} servings"
+    Column {
+        Text("Missing ingredient · $quantity", style = MaterialTheme.typography.titleSmall)
+        Row {
+            TextButton(onClick = { choosing = true }) { Text("Replace") }
+            TextButton(onClick = onRemove) { Text("Remove", color = MaterialTheme.colorScheme.error) }
+        }
+    }
+    if (choosing) {
+        var query by rememberSaveable { mutableStateOf("") }
+        val matches = foods.filter { it.name.contains(query.trim(), ignoreCase = true) }
+        AlertDialog(
+            onDismissRequest = { choosing = false },
+            title = { Text("Replace ingredient") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Choose a saved food for $quantity. Check the serving size before saving.")
+                    OutlinedTextField(
+                        value = query, onValueChange = { query = it }, singleLine = true,
+                        label = { Text("Search saved foods") }
+                    )
+                    if (foods.isEmpty()) Text("Use + to add a food first, then remove the missing ingredient.")
+                    else if (matches.isEmpty()) Text("No matching foods")
+                    LazyColumn(Modifier.heightIn(max = 280.dp)) {
+                        items(matches, key = { it.id }) { food ->
+                            Column(Modifier.fillMaxWidth().clickable {
+                                choosing = false
+                                onReplace(food)
+                            }.padding(vertical = 12.dp)) {
+                                Text(food.name, style = MaterialTheme.typography.titleSmall)
+                                Text(listOfNotNull(food.brand, "${amountText(food.servingSize)} ${food.servingUnit}",
+                                    "${food.calories.roundToInt()} cal").joinToString(" · "))
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { choosing = false }) { Text("Cancel") } }
+        )
+    }
+}
 
 // Top bar: back arrow, screen title, and a right-aligned Save that enables only when the form is
 // valid.

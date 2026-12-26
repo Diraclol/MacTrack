@@ -279,14 +279,16 @@ private fun RecipeRow(summary: RecipeSummary, onOpen: () -> Unit, onDelete: () -
         ClusterIcon(emojis = summary.icons, fallback = foodIcon(r.emoji, r.name), modifier = Modifier.padding(end = 12.dp))
         Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(r.name, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (summary.needsRepair) {
+                Text("Needs repair · Tap to edit", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+            } else Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text("Recipe · ${servingText(r.makesServings)} serv", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Text("P${summary.proteinG.roundToInt()}", style = MaterialTheme.typography.labelMedium, color = ProteinColor)
                 Text("C${summary.carbG.roundToInt()}", style = MaterialTheme.typography.labelMedium, color = CarbColor)
                 Text("F${summary.fatG.roundToInt()}", style = MaterialTheme.typography.labelMedium, color = FatColor)
             }
         }
-        Column(horizontalAlignment = Alignment.End) {
+        if (!summary.needsRepair) Column(horizontalAlignment = Alignment.End) {
             Text("${summary.calories.roundToInt()}", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
             Text("cal/serv", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
@@ -299,14 +301,16 @@ private fun MealRow(summary: MealSummary, onOpen: () -> Unit, onDelete: () -> Un
         ClusterIcon(emojis = summary.icons, fallback = "🍱", modifier = Modifier.padding(end = 12.dp))
         Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(summary.template.name, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (summary.needsRepair) {
+                Text("Needs repair · Tap to edit", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+            } else Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text("Meal", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Text("P${summary.proteinG.roundToInt()}", style = MaterialTheme.typography.labelMedium, color = ProteinColor)
                 Text("C${summary.carbG.roundToInt()}", style = MaterialTheme.typography.labelMedium, color = CarbColor)
                 Text("F${summary.fatG.roundToInt()}", style = MaterialTheme.typography.labelMedium, color = FatColor)
             }
         }
-        Column(horizontalAlignment = Alignment.End) {
+        if (!summary.needsRepair) Column(horizontalAlignment = Alignment.End) {
             Text("${summary.calories.roundToInt()}", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
             Text("cal", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
