@@ -10,6 +10,7 @@ import com.dirac.mactrack.MacTrackApplication
 import com.dirac.mactrack.data.entity.Goal
 import com.dirac.mactrack.data.entity.MealEntry
 import com.dirac.mactrack.data.cnf.CnfRepository
+import com.dirac.mactrack.data.dao.FoodLogChange
 import com.dirac.mactrack.data.food.FoodDetail
 import com.dirac.mactrack.data.food.PortionUnit
 import com.dirac.mactrack.data.food.entryFoodDetail
@@ -33,6 +34,8 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import java.time.LocalDate
 import java.util.UUID
 
@@ -40,6 +43,12 @@ internal data class DayCalorieProgress(val calories: Double, val goal: Double) {
     val fraction: Float get() = (calories / goal).coerceIn(0.0, 1.0).toFloat()
     val nearGoal: Boolean get() = calories in (goal * 0.95)..(goal * 1.05)
 }
+
+// A snackbar message, with the change it can undo if there is one. Not a data class: two equal-looking
+// deletes are still two notices.
+internal class FoodLogNotice(val message: String, val undo: FoodLogChange? = null)
+
+internal fun entryCount(count: Int): String = if (count == 1) "1 entry" else "$count entries"
 
 // The recipe a logged entry came from, or null when it wasn't a recipe or the recipe is gone.
 internal fun editableRecipeId(entry: MealEntry, recipeIds: Set<String>): String? =
@@ -135,7 +144,42 @@ class MealLogViewModel(
     }
 
     fun deleteEntry(entry: MealEntry) {
-        viewModelScope.launch { mealEntryRepository.deleteEntry(entry) }
+        viewModelScope.launch {
+            undoable("deleted") { mealEntryRepository.removeEntries(listOf(entry.id)) }
+        }
+    }
+
+    // The latest delete, move or paste. A newer one replaces it, so only the last can be undone.
+    private val _notice = MutableStateFlow<FoodLogNotice?>(null)
+    internal val notice: StateFlow<FoodLogNotice?> = _notice.asStateFlow()
+
+    // One action or undo at a time, so an undo can never run halfway through a newer action.
+    private val logLock = Mutex()
+
+    private suspend fun undoable(verb: String, action: suspend () -> FoodLogChange) = logLock.withLock {
+        val change = action()
+        if (change.size > 0) _notice.value = FoodLogNotice("${entryCount(change.size)} $verb", change)
+    }
+
+    internal fun undo(notice: FoodLogNotice) {
+        val change = notice.undo ?: return
+        viewModelScope.launch {
+            logLock.withLock {
+                if (_notice.value !== notice) return@launch
+                _notice.value = try {
+                    val kept = mealEntryRepository.undo(change)
+                    if (kept > 0) FoodLogNotice("${entryCount(kept)} changed since, so left as is") else null
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    FoodLogNotice("Couldn’t undo", change)
+                }
+            }
+        }
+    }
+
+    internal fun dismissNotice(notice: FoodLogNotice) {
+        _notice.compareAndSet(notice, null)
     }
 
     private val _copiedEntries = MutableStateFlow<List<MealEntry>>(emptyList())
@@ -153,7 +197,7 @@ class MealLogViewModel(
         if (copied.isEmpty()) return
         runBatch(onResult) {
             val now = System.currentTimeMillis()
-            mealEntryRepository.logEntries(copied.map { entry ->
+            val pasted = copied.map { entry ->
                 entry.copy(
                     id = UUID.randomUUID().toString(),
                     date = date.toString(),
@@ -161,7 +205,8 @@ class MealLogViewModel(
                     createdAt = now,
                     updatedAt = now
                 )
-            })
+            }
+            undoable("pasted") { mealEntryRepository.pasteEntries(pasted) }
             selectDate(date)
         }
     }
@@ -169,14 +214,18 @@ class MealLogViewModel(
     fun moveEntries(entries: List<MealEntry>, date: LocalDate, hour: Int?, onResult: (Boolean) -> Unit) {
         if (entries.isEmpty()) return
         runBatch(onResult) {
-            mealEntryRepository.moveEntries(entries.map { it.id }, date.toString(), hour?.times(60))
+            undoable("moved") {
+                mealEntryRepository.moveEntries(entries.map { it.id }, date.toString(), hour?.times(60))
+            }
             selectDate(date)
         }
     }
 
     fun removeEntries(entries: List<MealEntry>, onResult: (Boolean) -> Unit) {
         if (entries.isEmpty()) return
-        runBatch(onResult) { mealEntryRepository.deleteEntries(entries) }
+        runBatch(onResult) {
+            undoable("removed") { mealEntryRepository.removeEntries(entries.map { it.id }) }
+        }
     }
 
     private fun runBatch(onResult: (Boolean) -> Unit, action: suspend () -> Unit) {
@@ -204,9 +253,7 @@ class MealLogViewModel(
         val newMinutes = hour.coerceIn(0, 23) * 60
         if (entry.timeMinutes == newMinutes) return
         viewModelScope.launch {
-            mealEntryRepository.logEntry(
-                entry.copy(timeMinutes = newMinutes, updatedAt = System.currentTimeMillis())
-            )
+            undoable("moved") { mealEntryRepository.moveEntries(listOf(entry.id), entry.date, newMinutes) }
         }
     }
 

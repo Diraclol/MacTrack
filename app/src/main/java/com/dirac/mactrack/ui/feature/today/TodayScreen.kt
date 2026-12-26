@@ -59,6 +59,10 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -181,6 +185,19 @@ fun TodayScreen(
     val selectedEntries = entries.filter { it.id in selection.orEmpty() && it.date == selectedDate.toString() }
     var batchAction by remember { mutableStateOf<BatchAction?>(null) }
     var batchFailed by remember { mutableStateOf(false) }
+
+    val notice by viewModel.notice.collectAsState()
+    val snackbar = remember { SnackbarHostState() }
+    // A newer notice restarts this, which takes the older snackbar (and its Undo) off the screen.
+    LaunchedEffect(notice) {
+        val shown = notice ?: return@LaunchedEffect
+        val result = snackbar.showSnackbar(
+            message = shown.message,
+            actionLabel = if (shown.undo != null) "Undo" else null,
+            duration = SnackbarDuration.Long
+        )
+        if (result == SnackbarResult.ActionPerformed) viewModel.undo(shown) else viewModel.dismissNotice(shown)
+    }
 
     fun finishBatch(success: Boolean) {
         if (success) selectedIds = null else batchFailed = true
@@ -387,6 +404,9 @@ fun TodayScreen(
                 }
             }
         }
+
+        // Between the list and the controls below it, so neither they nor the bottom nav can cover it.
+        SnackbarHost(snackbar)
 
         if (selection != null) {
             FoodLogSelectionBar(

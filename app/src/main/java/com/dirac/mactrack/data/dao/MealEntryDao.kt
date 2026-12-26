@@ -46,6 +46,9 @@ interface MealEntryDao {
     @Query("SELECT * FROM meal_entries WHERE id = :id")
     suspend fun getById(id: String): MealEntry?
 
+    @Query("SELECT * FROM meal_entries WHERE id IN (:ids)")
+    suspend fun getByIds(ids: List<String>): List<MealEntry>
+
     @Query("SELECT * FROM meal_entries")
     suspend fun getAllOnce(): List<MealEntry>
 
@@ -85,9 +88,6 @@ interface MealEntryDao {
     fun getGoToFoods(fromDate: String, throughDate: String, startMinute: Int, endMinute: Int): Flow<List<MealEntry>>
 
     @Delete
-    suspend fun delete(entry: MealEntry)
-
-    @Delete
     suspend fun deleteAll(entries: List<MealEntry>)
 
     @Query(
@@ -96,9 +96,37 @@ interface MealEntryDao {
     )
     suspend fun updateEntryPlacement(ids: List<String>, date: String, timeMinutes: Int?, updatedAt: Long)
 
+    // Stay below SQLite's parameter limit even for a large selection.
+    suspend fun getAllByIds(ids: List<String>): List<MealEntry> = ids.chunked(900).flatMap { getByIds(it) }
+
+    // The next three each report the exact rows they changed, so the action can be undone.
     @Transaction
-    suspend fun moveEntries(ids: List<String>, date: String, timeMinutes: Int?, updatedAt: Long) {
-        // Stay below SQLite's parameter limit even for a large selection.
+    suspend fun moveEntries(ids: List<String>, date: String, timeMinutes: Int?, updatedAt: Long): FoodLogChange {
+        val before = getAllByIds(ids)
         ids.chunked(900).forEach { updateEntryPlacement(it, date, timeMinutes, updatedAt) }
+        return FoodLogChange(before, getAllByIds(ids))
+    }
+
+    @Transaction
+    suspend fun removeEntries(ids: List<String>): FoodLogChange {
+        val before = getAllByIds(ids)
+        deleteAll(before)
+        return FoodLogChange(before, emptyList())
+    }
+
+    @Transaction
+    suspend fun addEntries(entries: List<MealEntry>): FoodLogChange {
+        insertAll(entries)
+        return FoodLogChange(emptyList(), getAllByIds(entries.map { it.id }))
+    }
+
+    // Returns how many rows were kept because they changed after the action.
+    @Transaction
+    suspend fun undo(change: FoodLogChange): Int {
+        val ids = (change.before + change.after).map { it.id }.distinct()
+        val plan = undoPlan(change, getAllByIds(ids))
+        insertAll(plan.restore)
+        deleteAll(plan.remove)
+        return plan.kept
     }
 }
