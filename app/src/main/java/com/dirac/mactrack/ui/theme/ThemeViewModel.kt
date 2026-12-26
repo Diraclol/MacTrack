@@ -12,6 +12,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
+import java.time.LocalTime
 
 class ThemeViewModel(private val repository: ThemeRepository) : ViewModel() {
     val mode: StateFlow<ThemeMode> = repository.mode
@@ -47,6 +48,12 @@ class ThemeViewModel(private val repository: ThemeRepository) : ViewModel() {
 
     val reminderEnabled: StateFlow<Boolean> = repository.reminderEnabled
     fun setReminderEnabled(enabled: Boolean) = repository.setReminderEnabled(enabled)
+
+    val weighInReminderEnabled: StateFlow<Boolean> = repository.weighInReminderEnabled
+    fun setWeighInReminderEnabled(enabled: Boolean) = repository.setWeighInReminderEnabled(enabled)
+
+    val weighInReminderTime: StateFlow<LocalTime> = repository.weighInReminderTime
+    fun setWeighInReminderTime(time: LocalTime) = repository.setWeighInReminderTime(time)
 
     val aiEnabled: StateFlow<Boolean> = repository.aiEnabled
     fun setAiEnabled(enabled: Boolean) = repository.setAiEnabled(enabled)

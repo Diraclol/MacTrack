@@ -13,6 +13,7 @@ import com.dirac.mactrack.ui.theme.WeekStart
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import java.time.LocalTime
 
 class ThemeRepository(context: Context) {
     private val prefs = context.getSharedPreferences("settings", Context.MODE_PRIVATE)
@@ -95,6 +96,26 @@ class ThemeRepository(context: Context) {
     fun setReminderEnabled(enabled: Boolean) {
         prefs.edit().putBoolean("reminder_enabled", enabled).apply()
         _reminderEnabled.value = enabled
+    }
+
+    // Daily weigh-in reminder, separate from the log reminder. Off by default; the time is stored as
+    // minutes after midnight.
+    private val _weighInReminderEnabled = MutableStateFlow(prefs.getBoolean("weigh_in_reminder_enabled", false))
+    val weighInReminderEnabled: StateFlow<Boolean> = _weighInReminderEnabled.asStateFlow()
+
+    fun setWeighInReminderEnabled(enabled: Boolean) {
+        prefs.edit().putBoolean("weigh_in_reminder_enabled", enabled).apply()
+        _weighInReminderEnabled.value = enabled
+    }
+
+    private val _weighInReminderTime = MutableStateFlow(
+        prefs.getInt("weigh_in_reminder_minutes", 8 * 60).let { LocalTime.of(it / 60, it % 60) }
+    )
+    val weighInReminderTime: StateFlow<LocalTime> = _weighInReminderTime.asStateFlow()
+
+    fun setWeighInReminderTime(time: LocalTime) {
+        prefs.edit().putInt("weigh_in_reminder_minutes", time.hour * 60 + time.minute).apply()
+        _weighInReminderTime.value = time
     }
 
     // Whether the AI assistant tab is shown. Off by default: it's opt-in (needs a Gemini key and sends
