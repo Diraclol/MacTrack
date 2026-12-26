@@ -16,6 +16,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.stateIn
 import java.time.LocalDate
@@ -30,7 +31,8 @@ enum class TrendMetric(val label: String, val unit: String) {
 
 class TrendsViewModel(
     private val mealEntryRepository: MealEntryRepository,
-    goalRepository: GoalRepository
+    goalRepository: GoalRepository,
+    today: StateFlow<LocalDate>
 ) : ViewModel() {
 
     private val _period = MutableStateFlow(TrendPeriod.M1)
@@ -41,12 +43,13 @@ class TrendsViewModel(
     val metric: StateFlow<TrendMetric> = _metric.asStateFlow()
     fun setMetric(m: TrendMetric) { _metric.value = m }
 
-    // Daily totals for the selected period, aggregated with GROUP BY date (no totals table).
+    // Include today, but keep planned meals out of every period until their day arrives.
     @OptIn(ExperimentalCoroutinesApi::class)
-    val daily: StateFlow<List<DailyTotals>> = _period.flatMapLatest { p ->
-        val since = p.days?.let { LocalDate.now().minusDays(it - 1).toString() } ?: "0000-01-01"
-        mealEntryRepository.getDailyTotals(since)
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+    val daily: StateFlow<List<DailyTotals>> = combine(period, today) { p, day -> p to day }
+        .flatMapLatest { (p, day) ->
+            val since = p.days?.let { day.minusDays(it - 1).toString() } ?: "0000-01-01"
+            mealEntryRepository.getDailyTotals(since, until = day.plusDays(1).toString())
+        }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     val goal: StateFlow<Goal?> = goalRepository.getLatestGoal()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
@@ -55,7 +58,7 @@ class TrendsViewModel(
         val Factory: ViewModelProvider.Factory = viewModelFactory {
             initializer {
                 val app = this[APPLICATION_KEY] as MacTrackApplication
-                TrendsViewModel(app.mealEntryRepository, app.goalRepository)
+                TrendsViewModel(app.mealEntryRepository, app.goalRepository, app.logDateStore.today)
             }
         }
     }
