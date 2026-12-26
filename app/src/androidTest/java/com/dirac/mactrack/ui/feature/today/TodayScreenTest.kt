@@ -7,6 +7,7 @@ import androidx.activity.compose.setContent
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotDisplayed
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.click
@@ -39,6 +40,7 @@ import com.dirac.mactrack.data.session.LogDateStore
 import com.dirac.mactrack.ui.theme.MacTrackTheme
 import com.dirac.mactrack.ui.theme.FoodLogTotalsMode
 import com.dirac.mactrack.ui.theme.ThemeViewModel
+import com.dirac.mactrack.ui.theme.WeekStart
 import org.junit.Rule
 import org.junit.Before
 import org.junit.After
@@ -75,6 +77,7 @@ class TodayScreenTest {
             setFoodLogTotalsMode(FoodLogTotalsMode.Remaining)
             setShowEmptyLogHours(false)
             setShowLogNutrients(false)
+            setWeekStart(WeekStart.Sunday)
         }
         val dateStore = LogDateStore().apply { set(startDate) }
         database = Room.inMemoryDatabaseBuilder(
@@ -142,6 +145,21 @@ class TodayScreenTest {
         compose.onNodeWithText(startHeader).assertDoesNotExist()
         compose.onNodeWithText("No food logged. Search below to add some.")
             .assertIsDisplayed()
+    }
+
+    @Test
+    fun mondayWeekStartMovesTheStripButKeepsTheSelectedDay() {
+        val format = DateTimeFormatter.ofPattern("EEEE, MMMM d", Locale.getDefault())
+        fun day(date: LocalDate) = compose.onNodeWithContentDescription(date.format(format))
+        day(startDate).assertIsSelected()
+        day(startDate.plusDays(6)).assertIsDisplayed()
+
+        // The selected Sunday goes from first to last in its week.
+        compose.runOnIdle { themeRepository.setWeekStart(WeekStart.Monday) }
+        day(startDate.minusDays(6)).assertIsDisplayed()
+        day(startDate).assertIsDisplayed().assertIsSelected()
+        day(startDate.plusDays(1)).assertIsNotDisplayed()
+        compose.onNodeWithText(startDate.format(format).uppercase()).assertIsDisplayed()
     }
 
     @Test

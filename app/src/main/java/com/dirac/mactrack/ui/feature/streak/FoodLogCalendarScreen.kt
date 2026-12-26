@@ -30,6 +30,8 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.dirac.mactrack.ui.common.BackBar
 import com.dirac.mactrack.ui.feature.more.MoreStatsViewModel
+import com.dirac.mactrack.ui.theme.ThemeViewModel
+import com.dirac.mactrack.ui.theme.WeekStart
 import java.time.YearMonth
 import java.time.format.TextStyle
 import java.util.Locale
@@ -42,6 +44,8 @@ fun FoodLogCalendarScreen(onBack: () -> Unit = {}, modifier: Modifier = Modifier
     val logged by vm.loggedDates.collectAsState()
     val statsVm: MoreStatsViewModel = viewModel(factory = MoreStatsViewModel.Factory)
     val stats by statsVm.stats.collectAsState()
+    val themeViewModel: ThemeViewModel = viewModel(factory = ThemeViewModel.Factory)
+    val weekStart by themeViewModel.weekStart.collectAsState()
 
     val months = remember { (0 until 12).map { YearMonth.now().minusMonths(it.toLong()) } }
 
@@ -73,7 +77,7 @@ fun FoodLogCalendarScreen(onBack: () -> Unit = {}, modifier: Modifier = Modifier
                     )
                 }
             }
-            items(months) { m -> MonthCalendar(month = m, logged = logged) }
+            items(months) { m -> MonthCalendar(month = m, logged = logged, weekStart = weekStart) }
         }
     }
 }
@@ -87,16 +91,16 @@ private fun StatItem(value: String, label: String) {
 }
 
 @Composable
-private fun MonthCalendar(month: YearMonth, logged: Set<String>) {
+private fun MonthCalendar(month: YearMonth, logged: Set<String>, weekStart: WeekStart) {
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Text(
             "${month.month.getDisplayName(TextStyle.FULL, Locale.getDefault())} ${month.year}",
             style = MaterialTheme.typography.titleMedium
         )
         Row(modifier = Modifier.fillMaxWidth()) {
-            listOf("S", "M", "T", "W", "T", "F", "S").forEach { d ->
+            weekStart.days.forEach { d ->
                 Text(
-                    d,
+                    d.name.take(1),
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     textAlign = TextAlign.Center,
@@ -104,9 +108,7 @@ private fun MonthCalendar(month: YearMonth, logged: Set<String>) {
                 )
             }
         }
-        // Sunday-start grid: pad the first week so day 1 lands under its weekday column.
-        val lead = month.atDay(1).dayOfWeek.value % 7
-        val cells: List<Int?> = List(lead) { null } + (1..month.lengthOfMonth()).toList()
+        val cells: List<Int?> = List(weekStart.leadingBlanks(month)) { null } + (1..month.lengthOfMonth()).toList()
         cells.chunked(7).forEach { week ->
             val padded = week + List(7 - week.size) { null }
             Row(modifier = Modifier.fillMaxWidth()) {

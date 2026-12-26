@@ -39,6 +39,9 @@
             android:name=".notifications.ReminderReceiver"
             android:exported="false" />
         <receiver
+            android:name=".notifications.WeighInReminderReceiver"
+            android:exported="false" />
+        <receiver
             android:name=".notifications.ReminderBootReceiver"
             android:exported="false">
             <intent-filter>
