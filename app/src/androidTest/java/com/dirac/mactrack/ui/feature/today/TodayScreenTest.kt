@@ -30,10 +30,12 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.dirac.mactrack.data.AppDatabase
 import com.dirac.mactrack.data.entity.Goal
 import com.dirac.mactrack.data.entity.MealEntry
+import com.dirac.mactrack.data.entity.Recipe
 import com.dirac.mactrack.data.cnf.CnfRepository
 import com.dirac.mactrack.data.repository.FoodRepository
 import com.dirac.mactrack.data.repository.GoalRepository
 import com.dirac.mactrack.data.repository.MealEntryRepository
+import com.dirac.mactrack.data.repository.RecipeRepository
 import com.dirac.mactrack.data.repository.ThemeRepository
 import com.dirac.mactrack.data.session.LogDateStore
 import com.dirac.mactrack.ui.theme.MacTrackTheme
@@ -69,6 +71,7 @@ class TodayScreenTest {
     }
     private var scenario: ActivityScenario<ComponentActivity>? = null
     private var requestedHour: Int? = null
+    private var editedRecipe: String? = null
 
     @Before
     fun launchFoodLog() {
@@ -105,6 +108,7 @@ class TodayScreenTest {
                             GoalRepository(database.goalDao()),
                             CnfRepository(activity.applicationContext),
                             FoodRepository(database.foodItemDao()),
+                            RecipeRepository(database.recipeDao()),
                             dateStore
                         )
                     }
@@ -112,7 +116,8 @@ class TodayScreenTest {
                         TodayScreen(
                             onOpenSearch = {},
                             onOpenSearchAtHour = { requestedHour = it },
-                            onOpenEntry = {}
+                            onOpenEntry = {},
+                            onEditRecipe = { editedRecipe = it }
                         )
                     }
                 }
@@ -226,6 +231,33 @@ class TodayScreenTest {
         }
         val moved = requireNotNull(runBlocking { database.mealEntryDao().getById("test-yogurt") })
         check(moved.date to moved.timeMinutes in listOf(before, after).map { it.toLocalDate().toString() to it.hour * 60 })
+    }
+
+    @Test
+    fun editRecipeIsOfferedOnlyWhileTheRecipeExists() {
+        val chili = Recipe(id = "chili", name = "Chili")
+        runBlocking {
+            database.recipeDao().insertRecipe(chili)
+            val yogurt = requireNotNull(database.mealEntryDao().getById("test-yogurt"))
+            database.mealEntryDao().insert(
+                yogurt.copy(id = "test-chili", foodName = "Chili", sourceType = "recipe", sourceId = "chili")
+            )
+        }
+        waitForText("Chili")
+        compose.onNodeWithText("Chili").performClick()
+        waitForText("Edit recipe")
+        compose.onNodeWithText("Editing the recipe changes future logs only. Past entries stay the same.").assertIsDisplayed()
+        compose.onNodeWithText("Edit recipe").performClick()
+        compose.runOnIdle { assertEquals("chili", editedRecipe) }
+
+        val logged = runBlocking { database.mealEntryDao().getById("test-chili") }
+        runBlocking { RecipeRepository(database.recipeDao()).deleteRecipe(chili) }
+        compose.onNodeWithText("Chili").performClick()
+        waitForText("Done")
+        compose.waitUntil(timeoutMillis = 10_000) {
+            compose.onAllNodesWithText("Edit recipe").fetchSemanticsNodes().isEmpty()
+        }
+        assertEquals(logged, runBlocking { database.mealEntryDao().getById("test-chili") })
     }
 
     @Test

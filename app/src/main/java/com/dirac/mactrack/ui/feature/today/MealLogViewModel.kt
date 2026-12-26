@@ -15,6 +15,7 @@ import com.dirac.mactrack.data.food.PortionUnit
 import com.dirac.mactrack.data.food.entryFoodDetail
 import com.dirac.mactrack.data.food.stagePortion
 import com.dirac.mactrack.data.repository.FoodRepository
+import com.dirac.mactrack.data.repository.RecipeRepository
 import com.dirac.mactrack.data.session.LogDateStore
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.CancellationException
@@ -29,6 +30,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import java.time.LocalDate
@@ -39,11 +41,16 @@ internal data class DayCalorieProgress(val calories: Double, val goal: Double) {
     val nearGoal: Boolean get() = calories in (goal * 0.95)..(goal * 1.05)
 }
 
+// The recipe a logged entry came from, or null when it wasn't a recipe or the recipe is gone.
+internal fun editableRecipeId(entry: MealEntry, recipeIds: Set<String>): String? =
+    entry.sourceId?.takeIf { entry.sourceType == "recipe" && it in recipeIds }
+
 class MealLogViewModel(
     private val mealEntryRepository: MealEntryRepository,
     private val goalRepository: GoalRepository,
     private val cnfRepository: CnfRepository,
     private val foodRepository: FoodRepository,
+    recipeRepository: RecipeRepository,
     private val logDateStore: LogDateStore
 ) : ViewModel() {
 
@@ -55,6 +62,11 @@ class MealLogViewModel(
     val todayEntries: StateFlow<List<MealEntry>> = logDateStore.date
         .flatMapLatest { mealEntryRepository.getEntriesForDate(it.toString()) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    // Recipes that still exist, so an entry only offers "Edit recipe" while there is one to edit.
+    val recipeIds: StateFlow<Set<String>> = recipeRepository.getRecipes()
+        .map { recipes -> recipes.mapTo(mutableSetOf()) { it.id } }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptySet())
 
     fun selectDate(date: LocalDate) { logDateStore.set(date) }
     fun shiftDay(delta: Long) { logDateStore.set(logDateStore.current().plusDays(delta)) }
@@ -228,7 +240,7 @@ class MealLogViewModel(
         val Factory: ViewModelProvider.Factory = viewModelFactory {
             initializer {
                 val app = this[APPLICATION_KEY] as MacTrackApplication
-                MealLogViewModel(app.mealEntryRepository, app.goalRepository, app.cnfRepository, app.foodRepository, app.logDateStore)
+                MealLogViewModel(app.mealEntryRepository, app.goalRepository, app.cnfRepository, app.foodRepository, app.recipeRepository, app.logDateStore)
             }
         }
     }

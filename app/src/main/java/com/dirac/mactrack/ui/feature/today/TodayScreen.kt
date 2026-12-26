@@ -156,6 +156,7 @@ fun TodayScreen(
     onOpenSearch: () -> Unit,
     onOpenSearchAtHour: (Int) -> Unit,
     onOpenEntry: (String) -> Unit,
+    onEditRecipe: (String) -> Unit = {},
     onOpenNutrient: (String) -> Unit = {},
     onScanBarcode: () -> Unit = {},
     onOpenAiPhoto: (() -> Unit)? = null,
@@ -173,6 +174,7 @@ fun TodayScreen(
     val showNutrients by themeViewModel.showLogNutrients.collectAsState()
     val foodLayout by themeViewModel.foodLayout.collectAsState()
     val copiedEntries by viewModel.copiedEntries.collectAsState()
+    val recipeIds by viewModel.recipeIds.collectAsState()
     val batchInProgress by viewModel.batchInProgress.collectAsState()
     var selectedIds by remember(selectedDate) { mutableStateOf<Set<String>?>(null) }
     val selection = selectedIds
@@ -480,6 +482,24 @@ fun TodayScreen(
                 style = MaterialTheme.typography.titleLarge,
                 modifier = Modifier.padding(horizontal = Spacing.lg, vertical = Spacing.sm)
             )
+            editableRecipeId(e, recipeIds)?.let { recipeId ->
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = Spacing.lg),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        "Editing the recipe changes future logs only. Past entries stay the same.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.weight(1f)
+                    )
+                    TextButton(onClick = {
+                        editingId = null
+                        viewModel.clearEditDetail()
+                        onEditRecipe(recipeId)
+                    }) { Text("Edit recipe") }
+                }
+            }
             // Live totals: recompute as the amount or unit changes, and show the chosen unit
             // (not grams). unit.per is per one of the selected unit; amount is how many.
             val liveUnit = detail.units.find { it.label == selectedUnit } ?: detail.units.firstOrNull()

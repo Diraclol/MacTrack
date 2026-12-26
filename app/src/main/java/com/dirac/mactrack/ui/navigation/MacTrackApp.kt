@@ -190,6 +190,7 @@ fun MacTrackApp() {
                     onOpenSearch = { navController.navigate("food_search") },
                     onOpenSearchAtHour = { hour -> navController.navigate("food_search".atLogHour(hour)) },
                     onOpenEntry = { entryId -> navController.navigate("food_detail/entry/$entryId") },
+                    onEditRecipe = { id -> navController.navigate("edit_recipe/$id") },
                     onOpenNutrient = { key -> navController.navigate("nutrient_detail/$key") },
                     onOpenAiPhoto = if (aiEnabled) ({ openAiPhoto() }) else null,
                     onScanBarcode = { navController.navigate("scanner") }
