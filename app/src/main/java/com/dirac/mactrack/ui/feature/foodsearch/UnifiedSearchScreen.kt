@@ -625,6 +625,15 @@ private fun QuickAddTab(viewModel: UnifiedSearchViewModel, targetHour: Int?, onD
     var protein by rememberSaveable { mutableStateOf("") }
     var carb by rememberSaveable { mutableStateOf("") }
     var fat by rememberSaveable { mutableStateOf("") }
+    var showDrink by rememberSaveable { mutableStateOf(false) }
+
+    if (showDrink) {
+        DrinkCalculator(
+            onLog = { drinkName, kcal, carbG -> viewModel.quickAdd(drinkName, kcal, 0.0, carbG, 0.0, targetHour, onDone) },
+            onClose = { showDrink = false }
+        )
+        return
+    }
 
     val p = parseNumber(protein) ?: 0.0
     val c = parseNumber(carb) ?: 0.0
@@ -641,6 +650,7 @@ private fun QuickAddTab(viewModel: UnifiedSearchViewModel, targetHour: Int?, onD
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
+        TextButton(onClick = { showDrink = true }) { Text("Alcoholic drink calculator") }
         val fieldShape = RoundedCornerShape(16.dp)
         OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text("Name (optional)") }, shape = fieldShape, modifier = Modifier.fillMaxWidth(), singleLine = true)
         OutlinedTextField(
