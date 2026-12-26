@@ -80,6 +80,25 @@ class CartRepository {
 
     @Synchronized
     fun forDay(date: LocalDate): DayCart = carts.getOrPut(date) { DayCart() }
+
+    @Synchronized
+    internal fun saveTask(): ByteArray? {
+        val days = carts.mapValues { it.value.items.value }.filterValues { it.isNotEmpty() }
+        return try {
+            encodeCart(days)
+        } catch (_: java.io.IOException) {
+            null // A field too large to encode must not crash the activity on backgrounding.
+        }
+    }
+
+    @Synchronized
+    internal fun startTask(saved: ByteArray?) {
+        // A new launcher task can reuse the old Application after a swipe from Recents.
+        carts.clear()
+        if (saved == null) return
+        val days = runCatching { decodeCart(saved) }.getOrNull() ?: return
+        for ((day, items) in days) forDay(day).addAll(items)
+    }
 }
 
 class DayCart {

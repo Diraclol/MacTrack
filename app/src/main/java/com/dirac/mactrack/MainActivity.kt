@@ -25,11 +25,13 @@ import com.dirac.mactrack.ui.theme.ThemeViewModel
 import java.time.LocalDate
 
 class MainActivity : ComponentActivity() {
-    private val dates get() = (application as MacTrackApplication).logDateStore
+    private val app get() = application as MacTrackApplication
+    private val dates get() = app.logDateStore
 
     override fun onSaveInstanceState(outState: Bundle) {
         outState.putLong("selectedDay", dates.current().toEpochDay())
         outState.putBoolean("followsToday", dates.followsToday)
+        app.cartRepository.saveTask()?.let { outState.putByteArray("queuedFoods", it) }
         super.onSaveInstanceState(outState)
     }
 
@@ -38,6 +40,11 @@ class MainActivity : ComponentActivity() {
         // Theme.MacTrack. Must run before super.onCreate().
         installSplashScreen()
         super.onCreate(savedInstanceState)
+        // Rotation retains the live carts. Restore only when starting a new activity task
+        // or rebuilding one after the app process was reclaimed.
+        if (lastNonConfigurationInstance == null) {
+            app.cartRepository.startTask(savedInstanceState?.getByteArray("queuedFoods"))
+        }
         if (savedInstanceState?.containsKey("selectedDay") == true) {
             dates.restore(
                 LocalDate.ofEpochDay(savedInstanceState.getLong("selectedDay")),
