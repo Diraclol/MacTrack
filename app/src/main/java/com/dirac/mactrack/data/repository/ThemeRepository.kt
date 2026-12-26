@@ -77,6 +77,15 @@ class ThemeRepository(context: Context) {
     private val _favoriteUnits = MutableStateFlow(loadFavoriteUnits())
     val favoriteUnits: StateFlow<List<String>> = _favoriteUnits.asStateFlow()
 
+    // Start foods at 100 g instead of a serving, unless they were logged before. Off by default.
+    private val _gramsFirst = MutableStateFlow(prefs.getBoolean("grams_first", false))
+    val gramsFirst: StateFlow<Boolean> = _gramsFirst.asStateFlow()
+
+    fun setGramsFirst(enabled: Boolean) {
+        prefs.edit().putBoolean("grams_first", enabled).apply()
+        _gramsFirst.value = enabled
+    }
+
     // Daily "log your food" reminder. Off by default.
     private val _reminderEnabled = MutableStateFlow(prefs.getBoolean("reminder_enabled", false))
     val reminderEnabled: StateFlow<Boolean> = _reminderEnabled.asStateFlow()

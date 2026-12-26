@@ -4,6 +4,7 @@ import com.dirac.mactrack.data.dao.DailyTotals
 import com.dirac.mactrack.data.dao.MealEntryDao
 import com.dirac.mactrack.data.entity.MealEntry
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.map
 import java.time.LocalDate
 
 class MealEntryRepository(private val mealEntryDao: MealEntryDao) {
@@ -16,6 +17,11 @@ class MealEntryRepository(private val mealEntryDao: MealEntryDao) {
     suspend fun logEntries(entries: List<MealEntry>) = mealEntryDao.insertAll(entries)
     suspend fun getEntry(id: String): MealEntry? = mealEntryDao.getById(id)
     fun getRecentDistinct(limit: Int): Flow<List<MealEntry>> = mealEntryDao.getRecentDistinct(limit)
+    // The most recent log of every food, keyed by sourceType and sourceId. LIMIT -1 means no limit.
+    fun getLastLogged(): Flow<Map<Pair<String, String>, MealEntry>> =
+        mealEntryDao.getRecentDistinct(-1).map { entries ->
+            entries.associateBy { it.sourceType to it.sourceId.orEmpty() }
+        }
     fun getGoToFoods(date: LocalDate, hour: Int): Flow<List<MealEntry>> =
         mealEntryDao.getGoToFoods(date.minusDays(29).toString(), date.toString(), hour * 60, (hour + 1) * 60)
     suspend fun deleteEntry(entry: MealEntry) = mealEntryDao.delete(entry)

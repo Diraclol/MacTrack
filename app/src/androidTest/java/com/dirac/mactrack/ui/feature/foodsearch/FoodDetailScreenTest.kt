@@ -24,6 +24,7 @@ import com.dirac.mactrack.data.repository.MealEntryRepository
 import com.dirac.mactrack.data.repository.RecipeRepository
 import com.dirac.mactrack.data.session.LogDateStore
 import com.dirac.mactrack.ui.theme.MacTrackTheme
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.runBlocking
 import org.junit.Rule
 import org.junit.Test
@@ -47,7 +48,14 @@ class FoodDetailScreenTest {
     fun loggedEntryIsComparedWithItsOwnDaysGoal() =
         checkCalories("entry", "breakfast", "12% › 2100")
 
-    private fun checkCalories(source: String, id: String, expected: String) {
+    // Oats weigh 50 g a serving here, so 100 g is two servings: 185 of the 1850 kcal left.
+    @Test
+    fun gramsFirstOpensAnUnloggedFoodAtOneHundredGrams() =
+        checkCalories("custom", "oats", "10% › 1850", servingGrams = 50.0, gramsFirst = true)
+
+    private fun checkCalories(
+        source: String, id: String, expected: String, servingGrams: Double? = null, gramsFirst: Boolean = false
+    ) {
         val database = Room.inMemoryDatabaseBuilder(ApplicationProvider.getApplicationContext(), AppDatabase::class.java).build()
         try {
             runBlocking {
@@ -63,7 +71,8 @@ class FoodDetailScreenTest {
                 database.mealEntryDao().insert(breakfast)
                 database.mealEntryDao().insert(breakfast.copy(id = "today", date = LocalDate.now().toString(), calories = 900.0))
                 database.foodItemDao().upsert(FoodItem(id = "oats", name = "Oats", calories = 92.5, proteinG = 3.0,
-                    carbG = 15.0, fatG = 2.0, servingSize = 1.0, servingUnit = "bowl"))
+                    carbG = 15.0, fatG = 2.0, servingSize = servingGrams ?: 1.0,
+                    servingUnit = if (servingGrams == null) "bowl" else "g"))
             }
             ActivityScenario.launch(ComponentActivity::class.java).use { scenario ->
                 scenario.onActivity { activity ->
@@ -73,7 +82,7 @@ class FoodDetailScreenTest {
                                 FoodRepository(database.foodItemDao()), CnfRepository(activity.applicationContext),
                                 OpenFoodFactsRepository(), CartRepository(), MealEntryRepository(database.mealEntryDao()),
                                 RecipeRepository(database.recipeDao()), LogDateStore().apply { set(day) },
-                                GoalRepository(database.goalDao())
+                                GoalRepository(database.goalDao()), MutableStateFlow(gramsFirst)
                             )
                         }
                         MacTrackTheme { FoodDetailScreen(source = source, id = id, onLogged = {}) }
