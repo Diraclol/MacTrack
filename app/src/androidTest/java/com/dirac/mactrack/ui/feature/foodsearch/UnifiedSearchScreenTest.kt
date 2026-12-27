@@ -34,6 +34,7 @@ import com.dirac.mactrack.data.cnf.CnfRepository
 import com.dirac.mactrack.data.entity.FoodItem
 import com.dirac.mactrack.data.entity.Goal
 import com.dirac.mactrack.data.entity.MealEntry
+import com.dirac.mactrack.data.off.HttpReply
 import com.dirac.mactrack.data.off.OpenFoodFactsRepository
 import com.dirac.mactrack.data.repository.FoodRepository
 import com.dirac.mactrack.data.repository.GoalRepository
@@ -51,6 +52,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import java.io.IOException
 import java.time.LocalDate
 import java.time.ZoneId
 import java.util.concurrent.atomic.AtomicBoolean
@@ -452,6 +454,47 @@ class UnifiedSearchScreenTest {
         }
     }
 
+    private val brandedHits = """{"products":[{"code":"123","product_name":"Test bar",
+        "nutriments":{"energy-kcal_100g":400,"proteins_100g":10,"carbohydrates_100g":60,"fat_100g":12}}]}"""
+
+    @Test
+    fun failedBrandedAddExplainsAndRetries() {
+        val date = LocalDate.of(2026, 5, 1)
+        val cart = CartRepository()
+        val online = AtomicBoolean(false)
+        val openFoodFacts = OpenFoodFactsRepository { url, _ ->
+            when {
+                "search.pl" in url -> HttpReply(200, brandedHits)
+                online.get() -> HttpReply(200, """{"status":1,"product":{"product_name":"Test bar",
+                    "nutriments":{"energy-kcal_100g":400}}}""")
+                else -> throw IOException("offline")
+            }
+        }
+        val database = Room.inMemoryDatabaseBuilder(ApplicationProvider.getApplicationContext(), AppDatabase::class.java).build()
+        try {
+            ActivityScenario.launch(ComponentActivity::class.java).use { scenario ->
+                launchSearch(scenario, database, cart, LogDateStore().apply { set(date) }, openFoodFacts = openFoodFacts)
+                compose.onNode(hasSetTextAction()).performTextInput("zzbar")
+                waitForText("Test bar")
+                compose.onNodeWithContentDescription("Add Test bar", substring = true).performClick()
+                waitForText("Couldn’t reach Open Food Facts")
+                assertEquals(emptyList<Any>(), cart.forDay(date).items.value)
+
+                online.set(true)
+                compose.onNodeWithText("Try again").performClick()
+                compose.onNodeWithText("Couldn’t reach Open Food Facts").assertDoesNotExist()
+                compose.waitUntil(timeoutMillis = 15_000) { cart.forDay(date).items.value.isNotEmpty() }
+                assertEquals("123", cart.forDay(date).items.value.single().sourceId)
+            }
+        } finally {
+            database.close()
+        }
+    }
+
+    private fun waitForText(text: String) = compose.waitUntil(timeoutMillis = 15_000) {
+        compose.onAllNodesWithText(text).fetchSemanticsNodes().isNotEmpty()
+    }
+
     private fun launchSearch(
         scenario: ActivityScenario<ComponentActivity>,
         database: AppDatabase,
@@ -461,7 +504,8 @@ class UnifiedSearchScreenTest {
         onOpenAiPhoto: (() -> Unit)? = null,
         targetHour: Int? = 12,
         picker: String = "",
-        gramsFirst: Boolean = false
+        gramsFirst: Boolean = false,
+        openFoodFacts: OpenFoodFactsRepository = OpenFoodFactsRepository()
     ) {
         scenario.onActivity { activity ->
             activity.setContent {
@@ -470,7 +514,7 @@ class UnifiedSearchScreenTest {
                         FoodRepository(database.foodItemDao()), CnfRepository(activity.applicationContext),
                         cart, MealEntryRepository(database.mealEntryDao()),
                         MealTemplateRepository(database.mealTemplateDao()), RecipeRepository(database.recipeDao()),
-                        IngredientBuilderRepository(), dateStore, OpenFoodFactsRepository(),
+                        IngredientBuilderRepository(), dateStore, openFoodFacts,
                         GoalRepository(database.goalDao()), gramsFirst = MutableStateFlow(gramsFirst)
                     )
                 }

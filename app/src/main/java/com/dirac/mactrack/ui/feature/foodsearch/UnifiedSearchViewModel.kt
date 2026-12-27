@@ -70,6 +70,9 @@ internal data class SearchDayNutrition(
     val remaining: Nutrients?
 )
 
+// A branded food "+" could not add. notFound means Open Food Facts answered but no longer lists it.
+data class BrandedAddFailure(val id: String, val notFound: Boolean)
+
 class UnifiedSearchViewModel(
     private val foodRepository: FoodRepository,
     private val cnfRepository: CnfRepository,
@@ -129,6 +132,10 @@ class UnifiedSearchViewModel(
     private val _searchingBranded = MutableStateFlow(false)
     val searchingBranded: StateFlow<Boolean> = _searchingBranded.asStateFlow()
     private var brandedJob: Job? = null
+
+    private val _brandedAddFailure = MutableStateFlow<BrandedAddFailure?>(null)
+    val brandedAddFailure: StateFlow<BrandedAddFailure?> = _brandedAddFailure.asStateFlow()
+    fun dismissBrandedAddFailure() { _brandedAddFailure.value = null }
 
     private fun cart() = cartRepository.forDay(logDateStore.current())
     fun cartItems(date: LocalDate) = cartRepository.forDay(date).items
@@ -239,7 +246,13 @@ class UnifiedSearchViewModel(
             val food = when (source) {
                 "cnf" -> cnfRepository.getFood(id.toIntOrNull() ?: -1)?.let { cnfFoodDetail(it, cnfRepository.measures(it.code)) }
                 "custom" -> foodRepository.getFood(id)?.let { foodItemDetail(it) }
-                "branded" -> (openFoodFactsRepository.lookup(id) as? OffLookup.Found)?.food
+                "branded" -> when (val result = openFoodFactsRepository.lookup(id)) {
+                    is OffLookup.Found -> result.food
+                    OffLookup.NotFound, OffLookup.Unavailable -> {
+                        _brandedAddFailure.value = BrandedAddFailure(id, result == OffLookup.NotFound)
+                        null
+                    }
+                }
                 else -> null
             } ?: return@queueFoods emptyList()
             val detail = (if (showGrams) food.withGramsFirst(last) else null) ?: food

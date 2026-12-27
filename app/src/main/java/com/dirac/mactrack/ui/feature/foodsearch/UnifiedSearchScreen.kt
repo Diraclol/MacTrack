@@ -143,6 +143,7 @@ fun UnifiedSearchScreen(
     val pendingDays by viewModel.pendingDays.collectAsState()
     val adding = selectedDate in pendingDays
     val loggingCart by viewModel.loggingCart.collectAsState()
+    val brandedAddFailure by viewModel.brandedAddFailure.collectAsState()
     val cartCount = cartItems.size
     val builderCount by viewModel.builderCount.collectAsState()
     val recent by viewModel.recent.collectAsState()
@@ -363,6 +364,32 @@ fun UnifiedSearchScreen(
             title = { Text("Couldn’t log foods") },
             text = { Text("Your foods are still queued. Try logging them again.") },
             confirmButton = { TextButton(onClick = { showLogError = false }) { Text("OK") } }
+        )
+    }
+
+    brandedAddFailure?.let { failure ->
+        AlertDialog(
+            onDismissRequest = viewModel::dismissBrandedAddFailure,
+            title = { Text(if (failure.notFound) "Food not found" else "Couldn’t reach Open Food Facts") },
+            text = {
+                Text(
+                    if (failure.notFound) "Open Food Facts no longer lists this food, so it wasn’t added."
+                    else "The food wasn’t added. Check your connection and try again."
+                )
+            },
+            confirmButton = {
+                if (failure.notFound) {
+                    TextButton(onClick = viewModel::dismissBrandedAddFailure) { Text("OK") }
+                } else {
+                    TextButton(onClick = {
+                        viewModel.dismissBrandedAddFailure()
+                        viewModel.addToCart("branded", failure.id)
+                    }) { Text("Try again") }
+                }
+            },
+            dismissButton = if (failure.notFound) null else {
+                { TextButton(onClick = viewModel::dismissBrandedAddFailure) { Text("Cancel") } }
+            }
         )
     }
 
