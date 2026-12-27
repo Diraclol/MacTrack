@@ -7,6 +7,7 @@ import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -93,8 +94,44 @@ class WeightValidationTest {
                 compose.waitUntil(10_000) {
                     compose.onAllNodesWithText("Excluded from goals and trends").fetchSemanticsNodes().size == 2
                 }
-                compose.onAllNodesWithText("75.0 kg").assertCountEquals(2)
+                // Current, trend and the history row.
+                compose.onAllNodesWithText("75.0 kg").assertCountEquals(3)
                 compose.onNodeWithText("Log at least two weigh-ins to see a trend.").assertIsDisplayed()
+            }
+        } finally {
+            database.close()
+        }
+    }
+
+    @Test fun chartShowsTrendFigureLegendAndDescriptionForEachRange() {
+        val today = LocalDate.of(2026, 5, 15)
+        val database = Room.inMemoryDatabaseBuilder(ApplicationProvider.getApplicationContext(), AppDatabase::class.java).build()
+        try {
+            runBlocking {
+                val dao = database.weightEntryDao()
+                dao.insert(WeightEntry(date = "2025-01-01", weightKg = 90.0))
+                dao.insert(WeightEntry(date = "2026-03-01", weightKg = 80.0))
+                dao.insert(WeightEntry(date = "2026-03-08", weightKg = 70.0))
+            }
+            ActivityScenario.launch(ComponentActivity::class.java).use { scenario ->
+                scenario.onActivity { activity ->
+                    activity.setContent {
+                        viewModel { WeightViewModel(WeightRepository(database.weightEntryDao()), MutableStateFlow(today)) }
+                        MacTrackTheme { WeightScreen() }
+                    }
+                }
+                // Seven days close 63.2% of the 10 kg gap.
+                val chart = "Weight chart from 2026-03-01 to 2026-03-08. 2 weigh-ins between 70.0 and 80.0 kg. " +
+                    "Smoothed trend from 80.0 to 73.7 kg."
+                compose.waitUntil(10_000) {
+                    compose.onAllNodesWithContentDescription(chart).fetchSemanticsNodes().size == 1
+                }
+                compose.onNodeWithText("73.7 kg").assertIsDisplayed()
+                compose.onNodeWithText("Weigh-ins").assertIsDisplayed()
+                compose.onNodeWithText("Smoothed trend").assertIsDisplayed()
+                compose.onNodeWithText("1M").performClick()
+                compose.onNodeWithText("No weigh-ins in this range.").assertIsDisplayed()
+                compose.onNodeWithText("73.7 kg").assertIsDisplayed()
             }
         } finally {
             database.close()

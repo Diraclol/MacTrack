@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.KeyboardOptions
@@ -45,6 +46,8 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontWeight
@@ -54,6 +57,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.dirac.mactrack.data.entity.WeightEntry
+import com.dirac.mactrack.domain.calc.WeightTrendPoint
+import com.dirac.mactrack.domain.calc.since
+import com.dirac.mactrack.domain.calc.weightTrend
 import com.dirac.mactrack.ui.common.BackBar
 import com.dirac.mactrack.ui.common.oneDecimal
 import com.dirac.mactrack.ui.feature.more.WeightViewModel
@@ -72,10 +78,14 @@ fun WeightScreen(onBack: () -> Unit = {}, modifier: Modifier = Modifier) {
     var showLog by rememberSaveable { mutableStateOf(false) }
 
     // History includes old invalid rows so they can still be reviewed or deleted.
-    val cutoff = range.days?.let { today.minusDays(it).toString() }
+    val cutoffDate = range.days?.let { today.minusDays(it) }
+    val cutoff = cutoffDate?.toString()
     val history = weights.filter { cutoff == null || it.date >= cutoff }
     val valid = remember(weights, today) { weights.filter { it.isUsableOn(today) } }
     val shown = valid.filter { cutoff == null || it.date >= cutoff }
+    // Computed over the whole history, then cut, so the range never changes a date's trend value.
+    val trend = remember(weights, today) { weightTrend(weights, today) }
+    val shownTrend = trend.since(cutoffDate)
     val latest = valid.lastOrNull()
     val previous = valid.getOrNull(valid.lastIndex - 1)
 
@@ -83,28 +93,28 @@ fun WeightScreen(onBack: () -> Unit = {}, modifier: Modifier = Modifier) {
         BackBar("Weight", onBack)
 
         TrackerPanel(modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) {
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(16.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text("Current", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Text(
-                        latest?.let { "${oneDecimal(it.weightKg)} kg" } ?: "—",
-                        style = MaterialTheme.typography.headlineMedium,
-                        fontWeight = FontWeight.Bold
-                    )
-                    if (latest != null && previous != null) {
+            Column(modifier = Modifier.fillMaxWidth().padding(16.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                    WeightFigure("Current", latest?.weightKg, Modifier.weight(1f))
+                    WeightFigure("Trend", trend.lastOrNull()?.trendKg, Modifier.weight(1f))
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    val change = if (latest != null && previous != null) {
                         val delta = latest.weightKg - previous.weightKg
                         val sign = if (delta > 0) "+" else ""
-                        Text(
-                            "$sign${oneDecimal(delta)} kg since last",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
+                        "$sign${oneDecimal(delta)} kg since last"
+                    } else ""
+                    Text(
+                        change,
+                        modifier = Modifier.weight(1f),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Button(onClick = { showLog = true }) { Text("Log weight") }
                 }
-                Button(onClick = { showLog = true }) { Text("Log weight") }
             }
         }
 
@@ -120,25 +130,30 @@ fun WeightScreen(onBack: () -> Unit = {}, modifier: Modifier = Modifier) {
         TrackerPanel(modifier = Modifier.fillMaxWidth()) {
             Column(modifier = Modifier.fillMaxWidth().padding(16.dp)) {
                 Box(modifier = Modifier.fillMaxWidth().height(200.dp), contentAlignment = Alignment.Center) {
-                    if (shown.size < 2) {
+                    if (valid.size < 2 || shown.isEmpty()) {
                         Text(
-                            "Log at least two weigh-ins to see a trend.",
+                            if (valid.size < 2) "Log at least two weigh-ins to see a trend." else "No weigh-ins in this range.",
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     } else {
-                        WeightGraph(shown, modifier = Modifier.fillMaxSize())
+                        WeightGraph(shown, shownTrend, modifier = Modifier.fillMaxSize())
                     }
                 }
                 // Start / end of the visible window, so the range (1M vs 3M ...) has a time reference.
-                if (shown.size >= 2) {
+                if (valid.size >= 2 && shown.isNotEmpty()) {
+                    val firstDate = shown.first().date
+                    val lastDate = shown.last().date
                     Row(
                         modifier = Modifier.fillMaxWidth().padding(start = 40.dp, top = 6.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween
+                        horizontalArrangement = if (firstDate == lastDate) Arrangement.Center else Arrangement.SpaceBetween
                     ) {
-                        Text(shown.first().date, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        Text(shown.last().date, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(firstDate, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        if (firstDate != lastDate) {
+                            Text(lastDate, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
                     }
+                    WeightLegend(Modifier.padding(start = 40.dp, top = 8.dp))
                 }
             }
         }
@@ -182,16 +197,63 @@ fun WeightScreen(onBack: () -> Unit = {}, modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun WeightGraph(points: List<WeightEntry>, modifier: Modifier = Modifier) {
+private fun WeightFigure(label: String, kg: Double?, modifier: Modifier = Modifier) {
+    Column(modifier = modifier.semantics(mergeDescendants = true) {}) {
+        Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(
+            kg?.let { "${oneDecimal(it)} kg" } ?: "—",
+            style = MaterialTheme.typography.headlineMedium,
+            fontWeight = FontWeight.Bold
+        )
+    }
+}
+
+@Composable
+private fun WeightLegend(modifier: Modifier = Modifier) {
+    val dotColor = MaterialTheme.colorScheme.outline
     val lineColor = MaterialTheme.colorScheme.primary
-    val dotColor = MaterialTheme.colorScheme.primary
+    Row(
+        modifier = modifier,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Canvas(Modifier.size(8.dp)) { drawCircle(dotColor) }
+        Text("Weigh-ins", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Canvas(Modifier.padding(start = 10.dp).size(width = 16.dp, height = 3.dp)) {
+            drawLine(lineColor, Offset(0f, center.y), Offset(size.width, center.y), strokeWidth = size.height)
+        }
+        Text("Smoothed trend", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+// Spoken in place of the drawing. Both lists are oldest first and not empty.
+internal fun weightGraphDescription(points: List<WeightEntry>, trend: List<WeightTrendPoint>): String {
+    val low = oneDecimal(points.minOf { it.weightKg })
+    val high = oneDecimal(points.maxOf { it.weightKg })
+    val first = points.first().date
+    val last = points.last().date
+    val dates = if (first == last) "on $first" else "from $first to $last"
+    val count = if (points.size == 1) "1 weigh-in" else "${points.size} weigh-ins"
+    val weights = if (low == high) "at $low kg" else "between $low and $high kg"
+    val trendStart = oneDecimal(trend.first().trendKg)
+    val trendEnd = oneDecimal(trend.last().trendKg)
+    val trendText = if (trend.size == 1) "Smoothed trend $trendEnd kg." else "Smoothed trend from $trendStart to $trendEnd kg."
+    return "Weight chart $dates. $count $weights. $trendText"
+}
+
+// Weigh-ins are muted points; the smoothed trend is the prominent line over them.
+@Composable
+private fun WeightGraph(points: List<WeightEntry>, trend: List<WeightTrendPoint>, modifier: Modifier = Modifier) {
+    val lineColor = MaterialTheme.colorScheme.primary
+    val dotColor = MaterialTheme.colorScheme.outline
     val gridColor = MaterialTheme.colorScheme.outlineVariant
     val labelColor = MaterialTheme.colorScheme.onSurfaceVariant
     val measurer = rememberTextMeasurer()
 
     val days = points.map { LocalDate.parse(it.date).toEpochDay() }
-    val minW = points.minOf { it.weightKg }
-    val maxW = points.maxOf { it.weightKg }
+    // The trend can sit outside the visible weigh-ins when it carries weight from before the range.
+    val minW = minOf(points.minOf { it.weightKg }, trend.minOf { it.trendKg })
+    val maxW = maxOf(points.maxOf { it.weightKg }, trend.maxOf { it.trendKg })
     // Pad the weight axis a little so points aren't glued to the top/bottom edges, and so a flat
     // series (min == max) still draws a readable band.
     val padW = ((maxW - minW) * 0.1).takeIf { it > 0.0 } ?: 1.0
@@ -200,17 +262,19 @@ private fun WeightGraph(points: List<WeightEntry>, modifier: Modifier = Modifier
     val axisSpan = (axisMax - axisMin).takeIf { it > 0.0 } ?: 1.0
     val minX = days.min()
     val maxX = days.max()
-    val xSpan = (maxX - minX).takeIf { it > 0L } ?: 1L
+    val xSpan = maxX - minX
+    val description = remember(points, trend) { weightGraphDescription(points, trend) }
 
     val labelStyle = TextStyle(fontSize = 10.sp, color = labelColor)
 
-    Canvas(modifier = modifier) {
+    Canvas(modifier = modifier.semantics { contentDescription = description }) {
         val gutter = 40.dp.toPx()          // left space for the weight-axis labels
         val padV = 8.dp.toPx()
         val plotW = size.width - gutter
         val plotH = size.height - 2 * padV
         fun y(weight: Double): Float = padV + (1f - ((weight - axisMin) / axisSpan).toFloat()) * plotH
-        fun x(i: Int): Float = gutter + (days[i] - minX).toFloat() / xSpan * plotW
+        // A single date has no span, so it sits in the middle of the plot.
+        fun x(day: Long): Float = gutter + (if (xSpan == 0L) 0.5f else (day - minX).toFloat() / xSpan) * plotW
 
         // Three horizontal reference lines with their kg values: max, midpoint, min of the padded axis.
         listOf(axisMax, (axisMax + axisMin) / 2.0, axisMin).forEach { w ->
@@ -220,14 +284,23 @@ private fun WeightGraph(points: List<WeightEntry>, modifier: Modifier = Modifier
             drawText(tl, topLeft = Offset(gutter - tl.size.width - 6.dp.toPx(), gy - tl.size.height / 2f))
         }
 
-        val path = Path()
-        points.indices.forEach { i ->
-            val px = x(i)
-            val py = y(points[i].weightKg)
-            if (i == 0) path.moveTo(px, py) else path.lineTo(px, py)
+        points.indices.forEach { drawCircle(dotColor, radius = 4.dp.toPx(), center = Offset(x(days[it]), y(points[it].weightKg))) }
+
+        val strokeWidth = 3.dp.toPx()
+        if (xSpan == 0L) {
+            // One date cannot form a line, so mark its trend value with a short dash.
+            val center = Offset(x(minX), y(trend.last().trendKg))
+            val half = Offset(12.dp.toPx(), 0f)
+            drawLine(lineColor, center - half, center + half, strokeWidth, StrokeCap.Round)
+        } else {
+            val path = Path()
+            trend.forEachIndexed { i, point ->
+                val px = x(point.date.toEpochDay())
+                val py = y(point.trendKg)
+                if (i == 0) path.moveTo(px, py) else path.lineTo(px, py)
+            }
+            drawPath(path, color = lineColor, style = Stroke(width = strokeWidth, cap = StrokeCap.Round))
         }
-        drawPath(path, color = lineColor, style = Stroke(width = 3.dp.toPx(), cap = StrokeCap.Round))
-        points.indices.forEach { drawCircle(dotColor, radius = 4.dp.toPx(), center = Offset(x(it), y(points[it].weightKg))) }
     }
 }
 
