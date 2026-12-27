@@ -107,7 +107,7 @@ class MainActivity : ComponentActivity() {
         // The launcher's own action and category, so a later tap on the app icon returns to this task
         // instead of stacking a second MainActivity, which would clear the drafts. The flags reuse an
         // open MainActivity even when a camera or file picker is on top of it.
-        internal fun openWeightIntent(context: Context): Intent =
+        internal fun openIntent(context: Context): Intent =
             Intent(context, MainActivity::class.java)
                 .setAction(Intent.ACTION_MAIN)
                 .addCategory(Intent.CATEGORY_LAUNCHER)
@@ -115,6 +115,8 @@ class MainActivity : ComponentActivity() {
                     Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or
                         Intent.FLAG_ACTIVITY_SINGLE_TOP
                 )
-                .putExtra(EXTRA_OPEN_WEIGHT, true)
+
+        internal fun openWeightIntent(context: Context): Intent =
+            openIntent(context).putExtra(EXTRA_OPEN_WEIGHT, true)
     }
 }
