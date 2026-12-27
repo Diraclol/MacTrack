@@ -13,5 +13,8 @@ class ReminderBootReceiver : BroadcastReceiver() {
         if (app.themeRepository.reminderEnabled.value) {
             ReminderScheduler.schedule(app)
         }
+        if (app.themeRepository.weighInReminderEnabled.value) {
+            WeighInReminderScheduler.schedule(app, app.themeRepository.weighInReminderTime.value)
+        }
     }
 }

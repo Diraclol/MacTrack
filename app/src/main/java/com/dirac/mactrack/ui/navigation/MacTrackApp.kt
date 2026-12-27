@@ -79,7 +79,7 @@ private fun String.atLogHour(hour: Int?) = if (hour == null) this else "$this?ho
 
 
 @Composable
-fun MacTrackApp() {
+fun MacTrackApp(openWeight: Boolean = false, onWeightOpened: () -> Unit = {}) {
     val navController = rememberNavController()
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = backStackEntry?.destination?.route?.let { if (it == AI_ROUTE) Destination.AI.route else it }
@@ -101,6 +101,16 @@ fun MacTrackApp() {
                 val untilMidnight = Duration.between(LocalTime.now(), LocalTime.MAX).toMillis() + 1
                 delay(untilMidnight.coerceAtMost(60_000))
             }
+        }
+    }
+
+    // Opened from the weigh-in reminder: put Weight on top of whatever is open, so Back returns to it.
+    // The first entry appears once the NavHost has its graph (and any restored screens).
+    val navReady = backStackEntry != null
+    LaunchedEffect(openWeight, navReady) {
+        if (openWeight && navReady) {
+            navController.navigate("weight") { launchSingleTop = true }
+            onWeightOpened()
         }
     }
 
