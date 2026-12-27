@@ -8,6 +8,8 @@ import androidx.room.Query
 import androidx.room.Transaction
 import com.dirac.mactrack.data.entity.MealTemplate
 import com.dirac.mactrack.data.entity.MealTemplateItem
+import com.dirac.mactrack.data.entity.NamedRecurringMeal
+import com.dirac.mactrack.data.entity.RecurringMeal
 import kotlinx.coroutines.flow.Flow
 
 @Dao
@@ -55,4 +57,34 @@ interface MealTemplateDao {
 
     @Query("DELETE FROM meal_template_items WHERE templateId = :templateId")
     suspend fun deleteItemsFor(templateId: String)
+
+    // The meal, its foods and its repeat rules go together or not at all.
+    @Transaction
+    suspend fun deleteWithContents(template: MealTemplate) {
+        deleteItemsFor(template.id)
+        deleteRecurringFor(template.id)
+        deleteTemplate(template)
+    }
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertRecurring(rule: RecurringMeal)
+
+    @Delete
+    suspend fun deleteRecurring(rule: RecurringMeal)
+
+    @Query("DELETE FROM recurring_meals WHERE templateId = :templateId")
+    suspend fun deleteRecurringFor(templateId: String)
+
+    @Query("SELECT * FROM recurring_meals WHERE templateId = :templateId ORDER BY hour, id")
+    fun getRecurringFor(templateId: String): Flow<List<RecurringMeal>>
+
+    // The join leaves out a rule whose meal is gone.
+    @Query(
+        "SELECT r.*, t.name AS mealName FROM recurring_meals r " +
+            "JOIN meal_templates t ON t.id = r.templateId ORDER BY r.hour, t.name, r.id"
+    )
+    fun getRecurring(): Flow<List<NamedRecurringMeal>>
+
+    @Query("SELECT * FROM recurring_meals")
+    suspend fun getAllRecurringOnce(): List<RecurringMeal>
 }

@@ -12,7 +12,9 @@ import com.dirac.mactrack.MacTrackApplication
 import com.dirac.mactrack.data.builder.IngredientBuilderRepository
 import com.dirac.mactrack.data.cart.CartItem
 import com.dirac.mactrack.data.cart.CartRepository
+import com.dirac.mactrack.data.cart.mealCartItems
 import com.dirac.mactrack.data.cart.toCartItem
+import com.dirac.mactrack.data.cart.toMealEntry
 import com.dirac.mactrack.data.cnf.CnfFood
 import com.dirac.mactrack.data.cnf.CnfMeasure
 import com.dirac.mactrack.data.cnf.CnfRepository
@@ -337,13 +339,7 @@ class UnifiedSearchViewModel(
     // so meals flow through the same cart -> Log path as individual foods.
     fun addTemplateToCart(templateId: String) {
         queueFoods {
-            mealTemplateRepository.getItems(templateId).map { item ->
-                val food = foodRepository.getFood(item.foodId) ?: return@queueFoods emptyList()
-                val detail = foodItemDetail(food)
-                val unit = detail.units.find { it.label == detail.defaultUnitLabel }
-                    ?: detail.units.firstOrNull() ?: return@queueFoods emptyList()
-                detail.toCartItem(item.amount, unit, "custom", food.id)
-            }
+            mealCartItems(mealTemplateRepository.getItems(templateId), foodRepository::getFood).orEmpty()
         }
     }
 
@@ -377,18 +373,7 @@ class UnifiedSearchViewModel(
             val now = LocalTime.now()
             val tm = targetHour?.times(60) ?: (now.hour * 60 + now.minute)
             val date = day.toString()
-            val entries = items.map { ci ->
-                MealEntry(
-                    id = ci.id, date = date, timeMinutes = tm, foodName = ci.name,
-                    amount = ci.amount, quantity = ci.quantity, unit = ci.unit,
-                    calories = ci.nutrients.kcal, proteinG = ci.nutrients.protein, carbG = ci.nutrients.carb, fatG = ci.nutrients.fat,
-                    fiberG = ci.nutrients.fiber, sugarG = ci.nutrients.sugar, satFatG = ci.nutrients.satFat,
-                    sodiumMg = ci.nutrients.sodium, potassiumMg = ci.nutrients.potassium, cholesterolMg = ci.nutrients.cholesterol,
-                    caffeineMg = ci.nutrients.caffeine,
-                    sourceType = ci.sourceType, sourceId = ci.sourceId, unitLabel = ci.unitLabel,
-                    updatedAt = System.currentTimeMillis()
-                )
-            }
+            val entries = items.map { it.toMealEntry(date, tm) }
             try {
                 mealEntryRepository.logEntries(entries)
                 cart.clear()

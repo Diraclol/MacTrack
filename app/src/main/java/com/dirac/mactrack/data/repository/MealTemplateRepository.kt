@@ -3,6 +3,8 @@ package com.dirac.mactrack.data.repository
 import com.dirac.mactrack.data.dao.MealTemplateDao
 import com.dirac.mactrack.data.entity.MealTemplate
 import com.dirac.mactrack.data.entity.MealTemplateItem
+import com.dirac.mactrack.data.entity.NamedRecurringMeal
+import com.dirac.mactrack.data.entity.RecurringMeal
 import kotlinx.coroutines.flow.Flow
 
 class MealTemplateRepository(private val dao: MealTemplateDao) {
@@ -33,8 +35,10 @@ class MealTemplateRepository(private val dao: MealTemplateDao) {
         )
     }
 
-    suspend fun deleteTemplate(template: MealTemplate) {
-        dao.deleteItemsFor(template.id)
-        dao.deleteTemplate(template)
-    }
+    suspend fun deleteTemplate(template: MealTemplate) = dao.deleteWithContents(template)
+
+    fun getRecurring(): Flow<List<NamedRecurringMeal>> = dao.getRecurring()
+    fun getRecurringFor(templateId: String): Flow<List<RecurringMeal>> = dao.getRecurringFor(templateId)
+    suspend fun saveRecurring(rule: RecurringMeal) = dao.upsertRecurring(rule)
+    suspend fun deleteRecurring(rule: RecurringMeal) = dao.deleteRecurring(rule)
 }

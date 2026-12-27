@@ -3,10 +3,18 @@ package com.dirac.mactrack.data.dao
 import com.dirac.mactrack.data.entity.MealEntry
 
 // What one food log action did, as the exact rows before and after it. A delete has no rows after,
-// a paste has none before, and a move has both.
-class FoodLogChange(val before: List<MealEntry>, val after: List<MealEntry>) {
+// a paste has none before, and a move has both. A recurring meal that was logged or skipped is in
+// handled, so undo can suggest it again.
+class FoodLogChange(
+    val before: List<MealEntry>,
+    val after: List<MealEntry>,
+    val handled: HandledRecurring? = null
+) {
     val size: Int get() = maxOf(before.size, after.size)
 }
+
+// A repeat rule that was dealt with on one ISO day.
+data class HandledRecurring(val ruleId: String, val date: String)
 
 internal data class UndoPlan(val restore: List<MealEntry>, val remove: List<MealEntry>, val kept: Int)
 

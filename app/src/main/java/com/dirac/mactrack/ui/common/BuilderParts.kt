@@ -182,11 +182,11 @@ fun LabeledFieldRow(
 
 // The "Foods" / "Ingredients" header inside a section card, with a round "+" that opens the picker.
 @Composable
-fun SectionCardHeader(title: String, onAdd: () -> Unit) {
+fun SectionCardHeader(title: String, onAdd: () -> Unit, addLabel: String = "Add") {
     Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Text(title, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
         FilledTonalIconButton(onClick = onAdd) {
-            Icon(Icons.Filled.Add, contentDescription = "Add")
+            Icon(Icons.Filled.Add, contentDescription = addLabel)
         }
     }
 }

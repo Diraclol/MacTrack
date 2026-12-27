@@ -36,6 +36,7 @@ import com.dirac.mactrack.ui.common.InlineValueField
 import com.dirac.mactrack.ui.common.LabeledFieldRow
 import com.dirac.mactrack.ui.common.MacroPills
 import com.dirac.mactrack.ui.common.SectionCardHeader
+import com.dirac.mactrack.ui.theme.ThemeViewModel
 
 private fun amountText(x: Double): String =
     if (x % 1.0 == 0.0) x.toInt().toString() else (kotlin.math.round(x * 100.0) / 100.0).toString()
@@ -57,6 +58,9 @@ fun MealsScreen(
     val foods by viewModel.foods.collectAsState()
     val ingredients by viewModel.ingredients.collectAsState()
     val initialName by viewModel.initialName.collectAsState()
+    val recurring by viewModel.recurring.collectAsState()
+    val themeViewModel: ThemeViewModel = viewModel(factory = ThemeViewModel.Factory)
+    val weekStart by themeViewModel.weekStart.collectAsState()
 
     var mealName by rememberSaveable { mutableStateOf("") }
     var editingId by rememberSaveable { mutableStateOf<String?>(null) }
@@ -147,6 +151,10 @@ fun MealsScreen(
                         }
                     }
                 }
+            }
+
+            if (initialName != null) item {
+                RecurringSection(recurring, weekStart, viewModel::saveRecurring, viewModel::removeRecurring)
             }
 
             item {

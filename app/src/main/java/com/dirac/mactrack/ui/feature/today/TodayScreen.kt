@@ -162,6 +162,7 @@ fun TodayScreen(
     onOpenSearchAtHour: (Int) -> Unit,
     onOpenEntry: (String) -> Unit,
     onEditRecipe: (String) -> Unit = {},
+    onRepairMeal: (String) -> Unit = {},
     onOpenNutrient: (String) -> Unit = {},
     onScanBarcode: () -> Unit = {},
     onOpenAiPhoto: (() -> Unit)? = null,
@@ -181,6 +182,7 @@ fun TodayScreen(
     val copiedEntries by viewModel.copiedEntries.collectAsState()
     val recipeIds by viewModel.recipeIds.collectAsState()
     val batchInProgress by viewModel.batchInProgress.collectAsState()
+    val recurring by viewModel.recurring.collectAsState()
     var selectedIds by remember(selectedDate) { mutableStateOf<Set<String>?>(null) }
     val selection = selectedIds
     val selectedEntries = entries.filter { it.id in selection.orEmpty() && it.date == selectedDate.toString() }
@@ -219,8 +221,11 @@ fun TodayScreen(
     val totalCaffeine = remember(entries) { entries.sumOf { it.caffeineMg } }
 
     val byHour = remember(entries) { entries.groupBy { it.timeMinutes / 60 }.toSortedMap() }
-    val visibleHours = remember(byHour, showEmptyHours) {
-        if (showEmptyHours) (0..23).toSet() else byHour.keys
+    val recurringByHour = remember(recurring, selectedDate) {
+        recurring.filter { it.date == selectedDate }.groupBy { it.hour }
+    }
+    val visibleHours: Set<Int> = remember(byHour, recurringByHour, showEmptyHours) {
+        if (showEmptyHours) (0..23).toSet() else (byHour.keys + recurringByHour.keys).toSortedSet()
     }
 
     var editingId by rememberSaveable(selectedDate) { mutableStateOf<String?>(null) }
@@ -408,6 +413,15 @@ fun TodayScreen(
                         onMove = { targetHour -> viewModel.moveEntryToHour(entry, targetHour) },
                         otherHours = visibleHours - hour,
                         resolveHourAt = resolveHourAt
+                    )
+                }
+                items(items = recurringByHour[hour].orEmpty(), key = { "recurring-${it.ruleId}" }) { suggestion ->
+                    RecurringSuggestionCard(
+                        suggestion = suggestion,
+                        enabled = selection == null && !batchInProgress,
+                        onLog = { viewModel.logRecurring(suggestion, ::finishBatch) },
+                        onSkip = { viewModel.skipRecurring(suggestion, ::finishBatch) },
+                        onRepair = { onRepairMeal(suggestion.mealId) }
                     )
                 }
             }

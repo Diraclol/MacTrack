@@ -37,6 +37,7 @@ import com.dirac.mactrack.data.cnf.CnfRepository
 import com.dirac.mactrack.data.repository.FoodRepository
 import com.dirac.mactrack.data.repository.GoalRepository
 import com.dirac.mactrack.data.repository.MealEntryRepository
+import com.dirac.mactrack.data.repository.MealTemplateRepository
 import com.dirac.mactrack.data.repository.RecipeRepository
 import com.dirac.mactrack.data.repository.ThemeRepository
 import com.dirac.mactrack.data.session.LogDateStore
@@ -112,6 +113,7 @@ class TodayScreenTest {
                             GoalRepository(database.goalDao()),
                             CnfRepository(activity.applicationContext),
                             FoodRepository(database.foodItemDao()),
+                            MealTemplateRepository(database.mealTemplateDao()),
                             RecipeRepository(database.recipeDao()),
                             dateStore
                         )

@@ -120,6 +120,26 @@ interface MealEntryDao {
         return FoodLogChange(emptyList(), getAllByIds(entries.map { it.id }))
     }
 
+    // These touch only a repeat rule's handled day. They live here so that logging a recurring meal
+    // and hiding its suggestion are one transaction. Returns 0 if it was already handled that day.
+    @Query(
+        "UPDATE recurring_meals SET handledDate = :date " +
+            "WHERE id = :ruleId AND (handledDate IS NULL OR handledDate != :date)"
+    )
+    suspend fun markRecurringHandled(ruleId: String, date: String): Int
+
+    @Query("UPDATE recurring_meals SET handledDate = NULL WHERE id = :ruleId AND handledDate = :date")
+    suspend fun clearRecurringHandled(ruleId: String, date: String)
+
+    // Logs a recurring meal once for the day, or skips it when there are no entries. A second call for
+    // the same day, or one for a deleted rule, changes nothing.
+    @Transaction
+    suspend fun handleRecurring(handled: HandledRecurring, entries: List<MealEntry>): FoodLogChange {
+        if (markRecurringHandled(handled.ruleId, handled.date) == 0) return FoodLogChange(emptyList(), emptyList())
+        insertAll(entries)
+        return FoodLogChange(emptyList(), getAllByIds(entries.map { it.id }), handled)
+    }
+
     // Returns how many rows were kept because they changed after the action.
     @Transaction
     suspend fun undo(change: FoodLogChange): Int {
@@ -127,6 +147,8 @@ interface MealEntryDao {
         val plan = undoPlan(change, getAllByIds(ids))
         insertAll(plan.restore)
         deleteAll(plan.remove)
+        // If some of the meal stays logged, suggesting it again would invite logging it twice.
+        change.handled?.takeIf { plan.kept == 0 }?.let { clearRecurringHandled(it.ruleId, it.date) }
         return plan.kept
     }
 }

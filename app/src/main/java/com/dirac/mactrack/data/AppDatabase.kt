@@ -17,9 +17,10 @@ import com.dirac.mactrack.data.entity.MealTemplateItem
 import com.dirac.mactrack.data.dao.MealTemplateDao
 import com.dirac.mactrack.data.entity.Recipe
 import com.dirac.mactrack.data.entity.RecipeIngredient
+import com.dirac.mactrack.data.entity.RecurringMeal
 import com.dirac.mactrack.data.dao.RecipeDao
 
-@Database(entities = [FoodItem::class, Goal::class, MealEntry::class, WeightEntry::class, UserProfile::class, MealTemplate::class, MealTemplateItem::class, Recipe::class, RecipeIngredient::class], version = 9, exportSchema = true)
+@Database(entities = [FoodItem::class, Goal::class, MealEntry::class, WeightEntry::class, UserProfile::class, MealTemplate::class, MealTemplateItem::class, Recipe::class, RecipeIngredient::class, RecurringMeal::class], version = 10, exportSchema = true)
 abstract class AppDatabase : RoomDatabase() {
     abstract fun foodItemDao(): FoodItemDao
     abstract fun goalDao(): GoalDao
