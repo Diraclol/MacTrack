@@ -82,6 +82,10 @@ import com.dirac.mactrack.data.entity.MealEntry
 import com.dirac.mactrack.ui.common.CreateMenuItem
 import com.dirac.mactrack.ui.common.EmptyHint
 import com.dirac.mactrack.ui.common.FoodThumbnail
+import com.dirac.mactrack.data.food.FoodDetail
+import com.dirac.mactrack.data.food.foodItemDetail
+import com.dirac.mactrack.data.food.withGramsFirst
+import com.dirac.mactrack.data.off.asFoodDetail
 import com.dirac.mactrack.ui.common.displayPortionAmount
 import com.dirac.mactrack.ui.common.logDestinationLabel
 import java.time.LocalTime
@@ -90,6 +94,21 @@ import kotlin.math.roundToInt
 internal fun servingText(amount: Double): String =
     if (amount.isFinite()) java.math.BigDecimal.valueOf(amount).stripTrailingZeros().toPlainString()
     else amount.toString()
+
+// The row text while "Show grams first" is on (lastLogged is null when it is off). Null keeps the row's
+// usual serving text. Picker rows never use it, because "+" there adds one serving.
+internal fun gramsFirstLine(
+    lastLogged: Map<Pair<String, String>, MealEntry>?, source: String, id: String, food: () -> FoodDetail
+): String? {
+    if (lastLogged == null) return null
+    val last = lastLogged[source to id]
+    val start = food().withGramsFirst(last) ?: return null
+    val unit = start.units.first { it.label == start.defaultUnitLabel }
+    val n = unit.per * start.defaultAmount
+    val nutrition = "${n.kcal.roundToInt()} cal · ${n.protein.roundToInt()}P ${n.carb.roundToInt()}C ${n.fat.roundToInt()}F"
+    return if (last == null) "$nutrition · per 100 g"
+    else "Last ${displayPortionAmount(start.defaultAmount)} ${unit.label} · $nutrition"
+}
 
 private val TABS = listOf("All", "Foods", "Meals", "Recipes", "Quick")
 
@@ -392,6 +411,7 @@ private fun AllTab(
     searchHour: Int
 ) {
     val favorites by viewModel.favorites.collectAsState()
+    val lastLogged = if (isPicker) null else viewModel.lastLogged.collectAsState().value
     val goTo = if (!isPicker && query.isBlank()) {
         val foods by remember(viewModel, searchHour) { viewModel.goToFoods(searchHour) }
             .collectAsState(initial = emptyList())
@@ -440,7 +460,8 @@ private fun AllTab(
                 items(items = favorites, key = { "f_" + it.id }) { food ->
                     FoodRow(
                         name = food.name,
-                        line = "${food.calories.roundToInt()} cal · ${food.proteinG.roundToInt()}P ${food.carbG.roundToInt()}C ${food.fatG.roundToInt()}F · per ${servingText(food.servingSize)} ${food.servingUnit}",
+                        line = gramsFirstLine(lastLogged, "custom", food.id) { foodItemDetail(food) }
+                            ?: "${food.calories.roundToInt()} cal · ${food.proteinG.roundToInt()}P ${food.carbG.roundToInt()}C ${food.fatG.roundToInt()}F · per ${servingText(food.servingSize)} ${food.servingUnit}",
                         onOpen = { if (isPicker) viewModel.addIngredient("custom", food.id, food.name) else onOpenFood("custom", food.id) },
                         onAdd = { if (isPicker) viewModel.addIngredient("custom", food.id, food.name) else viewModel.addToCart("custom", food.id) },
                         favorite = food.favorite,
@@ -458,7 +479,8 @@ private fun AllTab(
                 items(items = custom, key = { "c_" + it.id }) { food ->
                     FoodRow(
                         name = food.name,
-                        line = "${food.calories.roundToInt()} cal · ${food.proteinG.roundToInt()}P ${food.carbG.roundToInt()}C ${food.fatG.roundToInt()}F · per ${servingText(food.servingSize)} ${food.servingUnit}",
+                        line = gramsFirstLine(lastLogged, "custom", food.id) { foodItemDetail(food) }
+                            ?: "${food.calories.roundToInt()} cal · ${food.proteinG.roundToInt()}P ${food.carbG.roundToInt()}C ${food.fatG.roundToInt()}F · per ${servingText(food.servingSize)} ${food.servingUnit}",
                         onOpen = { if (isPicker) viewModel.addIngredient("custom", food.id, food.name) else onOpenFood("custom", food.id) },
                         onAdd = { if (isPicker) viewModel.addIngredient("custom", food.id, food.name) else viewModel.addToCart("custom", food.id) },
                         favorite = food.favorite,
@@ -476,7 +498,8 @@ private fun AllTab(
                     val portionLabel = measure?.let { "${it.description} (${it.grams.roundToInt()} g)" } ?: "100 g"
                     FoodRow(
                         name = food.name,
-                        line = "${(food.kcal * scale).roundToInt()} cal · ${(food.protein * scale).roundToInt()}P ${(food.carb * scale).roundToInt()}C ${(food.fat * scale).roundToInt()}F · per $portionLabel",
+                        line = gramsFirstLine(lastLogged, "cnf", food.code.toString()) { hit.detail }
+                            ?: "${(food.kcal * scale).roundToInt()} cal · ${(food.protein * scale).roundToInt()}P ${(food.carb * scale).roundToInt()}C ${(food.fat * scale).roundToInt()}F · per $portionLabel",
                         onOpen = { if (isPicker) viewModel.addIngredient("cnf", food.code.toString(), food.name) else onOpenFood("cnf", food.code.toString()) },
                         onAdd = { if (isPicker) viewModel.addIngredient("cnf", food.code.toString(), food.name) else viewModel.addToCart("cnf", food.code.toString()) }
                     )
@@ -494,7 +517,8 @@ private fun AllTab(
                         val portionLabel = if (p.hasDeclaredServing) p.defaultServingLabel else "100 g (weight fallback)"
                         FoodRow(
                             name = p.name,
-                            line = "${(p.kcalPer100 * scale).roundToInt()} cal · ${(p.proteinPer100 * scale).roundToInt()}P ${(p.carbPer100 * scale).roundToInt()}C ${(p.fatPer100 * scale).roundToInt()}F · per $portionLabel",
+                            line = gramsFirstLine(lastLogged, "branded", p.code) { p.asFoodDetail() }
+                                ?: "${(p.kcalPer100 * scale).roundToInt()} cal · ${(p.proteinPer100 * scale).roundToInt()}P ${(p.carbPer100 * scale).roundToInt()}C ${(p.fatPer100 * scale).roundToInt()}F · per $portionLabel",
                             onOpen = { onOpenFood("branded", p.code) },
                             onAdd = { viewModel.addToCart("branded", p.code) }
                         )
@@ -512,6 +536,7 @@ private fun FoodsTab(
     viewModel: UnifiedSearchViewModel,
     isPicker: Boolean
 ) {
+    val lastLogged = if (isPicker) null else viewModel.lastLogged.collectAsState().value
     LazyColumn(
         modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp)
@@ -522,7 +547,8 @@ private fun FoodsTab(
         items(items = savedFoods, key = { it.id }) { food ->
             FoodRow(
                 name = food.name,
-                line = "${food.calories.roundToInt()} cal · ${food.proteinG.roundToInt()}P ${food.carbG.roundToInt()}C ${food.fatG.roundToInt()}F · per ${servingText(food.servingSize)} ${food.servingUnit}",
+                line = gramsFirstLine(lastLogged, "custom", food.id) { foodItemDetail(food) }
+                    ?: "${food.calories.roundToInt()} cal · ${food.proteinG.roundToInt()}P ${food.carbG.roundToInt()}C ${food.fatG.roundToInt()}F · per ${servingText(food.servingSize)} ${food.servingUnit}",
                 onOpen = { if (isPicker) viewModel.addIngredient("custom", food.id, food.name) else onOpenFood("custom", food.id) },
                 onAdd = { if (isPicker) viewModel.addIngredient("custom", food.id, food.name) else viewModel.addToCart("custom", food.id) },
                 favorite = food.favorite,

@@ -1,5 +1,6 @@
 package com.dirac.mactrack.ui.feature.foodsearch
 
+import android.content.ClipData
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -18,6 +19,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -38,6 +40,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -45,9 +48,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.platform.ClipEntry
+import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.dirac.mactrack.data.food.foodEmoji
+import com.dirac.mactrack.data.food.LabelNote
 import com.dirac.mactrack.data.food.withFavoriteUnits
 import com.dirac.mactrack.ui.theme.ThemeViewModel
 import com.dirac.mactrack.ui.theme.ProteinColor
@@ -61,6 +67,7 @@ import com.dirac.mactrack.ui.common.PadAction
 import com.dirac.mactrack.ui.common.PortionPadState
 import com.dirac.mactrack.ui.common.displayPortionAmount
 import com.dirac.mactrack.ui.common.logDestinationLabel
+import kotlinx.coroutines.launch
 import java.time.LocalTime
 import kotlin.math.roundToInt
 
@@ -82,6 +89,7 @@ fun FoodDetailScreen(
     val detail by viewModel.detail.collectAsState()
     val favoriteUnits by themeViewModel.favoriteUnits.collectAsState()
     val loaded by viewModel.loaded.collectAsState()
+    val lookupFailed by viewModel.lookupFailed.collectAsState()
     val goal by viewModel.goal.collectAsState()
     val selectedDate by viewModel.selectedDate.collectAsState()
     val today by viewModel.today.collectAsState()
@@ -102,14 +110,13 @@ fun FoodDetailScreen(
                     text = { Text("Check the ingredients in Kitchen before logging this recipe.") },
                     confirmButton = { TextButton(onClick = onBack) { Text("Back") } }
                 )
-                // A scanned/looked-up barcode that Open Food Facts doesn't know: offer to scan again
-                // or create a food carrying this barcode.
-                source == "branded" -> AlertDialog(
-                    onDismissRequest = onBack,
-                    title = { Text("Barcode not recognized") },
-                    text = { Text("We couldn't find this barcode in Open Food Facts. Scan again, or create a food with this barcode.") },
-                    confirmButton = { TextButton(onClick = { onCreateFoodWithBarcode(id) }) { Text("Create food") } },
-                    dismissButton = { TextButton(onClick = onScanAgain) { Text("Scan again") } }
+                source == "branded" -> BarcodeLookupDialog(
+                    barcode = id,
+                    lookupFailed = lookupFailed,
+                    onRetry = { viewModel.load(source, id) },
+                    onCreateFood = { onCreateFoodWithBarcode(id) },
+                    onScanAgain = onScanAgain,
+                    onDismiss = onBack
                 )
                 else -> Text("Couldn't find that food.")
             }
@@ -212,7 +219,7 @@ fun FoodDetailScreen(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            Text("${s.kcal.roundToInt()}", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
+                            Text(if (d.labelNote == LabelNote.NoCalories) "—" else "${s.kcal.roundToInt()}", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
                             Text("Calories", style = MaterialTheme.typography.labelSmall)
                         }
                         ShareRing("Protein", (pC / tot * 100).roundToInt(), s.protein, ProteinColor)
@@ -220,6 +227,8 @@ fun FoodDetailScreen(
                         ShareRing("Fat", (fC / tot * 100).roundToInt(), s.fat, FatColor)
                     }
                 }
+
+                d.labelNote?.let { LabelNoteCard(it) }
 
                 ContributionCard(
                     title = if (isEntry) "Contribution to Daily Goal" else "Contribution to Remaining Daily Macros",
@@ -306,6 +315,72 @@ fun FoodDetailScreen(
                     modifier = Modifier.verticalScroll(rememberScrollState()).padding(vertical = 12.dp)
                 )
             }
+        }
+    }
+}
+
+// A barcode with no food to show: either Open Food Facts doesn't have it, or it couldn't be asked.
+@Composable
+internal fun BarcodeLookupDialog(
+    barcode: String,
+    lookupFailed: Boolean,
+    onRetry: () -> Unit,
+    onCreateFood: () -> Unit,
+    onScanAgain: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    val clipboard = LocalClipboard.current
+    val scope = rememberCoroutineScope()
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(if (lookupFailed) "Couldn't reach Open Food Facts" else "Barcode not recognized") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    if (lookupFailed) "Check your connection and try again. This food may already be listed there."
+                    else "We couldn't find this barcode in Open Food Facts. Scan again, or create a food with this barcode."
+                )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(barcode, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+                    IconButton(onClick = {
+                        scope.launch { clipboard.setClipEntry(ClipEntry(ClipData.newPlainText("Barcode", barcode))) }
+                    }) {
+                        Icon(Icons.Filled.ContentCopy, contentDescription = "Copy barcode")
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            if (lookupFailed) Button(onClick = onRetry) { Text("Try again") }
+            else TextButton(onClick = onCreateFood) { Text("Create food") }
+        },
+        dismissButton = {
+            if (lookupFailed) TextButton(onClick = onCreateFood) { Text("Create food") }
+            else TextButton(onClick = onScanAgain) { Text("Scan again") }
+        }
+    )
+}
+
+// A neutral hint about the source data. It never blocks logging.
+@Composable
+internal fun LabelNoteCard(note: LabelNote) {
+    TrackerPanel(modifier = Modifier.fillMaxWidth()) {
+        Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(
+                when (note) {
+                    LabelNote.CaloriesDisagree -> "Check the label"
+                    LabelNote.NoCalories -> "No calories listed"
+                },
+                style = MaterialTheme.typography.titleSmall
+            )
+            Text(
+                when (note) {
+                    LabelNote.CaloriesDisagree -> "The listed calories don't match the protein, carbs and fat."
+                    LabelNote.NoCalories -> "Open Food Facts has no calories for this food, so it will be logged as 0."
+                },
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
         }
     }
 }

@@ -1,6 +1,7 @@
 package com.dirac.mactrack.data.ai
 
 import com.dirac.mactrack.data.cnf.CnfRepository
+import com.dirac.mactrack.data.off.OffLookup
 import com.dirac.mactrack.data.off.OpenFoodFactsRepository
 import com.dirac.mactrack.data.repository.FoodRepository
 import com.dirac.mactrack.data.repository.GoalRepository
@@ -49,16 +50,19 @@ class AssistantTools(
                 "lookup_barcode" -> {
                     val code = args.get("barcode") as? String ?: error("Invalid barcode")
                     require(code.matches(Regex("[0-9]{8,14}")))
-                    val food = off.lookup(code)
-                    if (food == null) JSONObject().put("found", false)
-                    else JSONObject().put("found", true).put("source", "open_food_facts")
-                        .put("name", food.name.take(200)).put("barcode", code)
-                        .put("portions", JSONArray().apply {
-                            food.units.take(6).forEach { unit ->
-                                put(nutrients(unit.per.kcal, unit.per.protein, unit.per.carb, unit.per.fat)
-                                    .put("unit", unit.label).put("amount", 1))
-                            }
-                        })
+                    when (val result = off.lookup(code)) {
+                        OffLookup.NotFound -> JSONObject().put("found", false)
+                        // Not "found: false": the product may exist, so the model must not say it doesn't.
+                        OffLookup.Unavailable -> JSONObject().put("error", "Lookup unavailable. Do not invent a result.")
+                        is OffLookup.Found -> JSONObject().put("found", true).put("source", "open_food_facts")
+                            .put("name", result.food.name.take(200)).put("barcode", code)
+                            .put("portions", JSONArray().apply {
+                                result.food.units.take(6).forEach { unit ->
+                                    put(nutrients(unit.per.kcal, unit.per.protein, unit.per.carb, unit.per.fat)
+                                        .put("unit", unit.label).put("amount", 1))
+                                }
+                            })
+                    }
                 }
                 else -> dailyContext()
             }.toString()

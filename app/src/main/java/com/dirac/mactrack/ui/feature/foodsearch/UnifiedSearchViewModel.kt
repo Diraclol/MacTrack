@@ -23,9 +23,12 @@ import com.dirac.mactrack.data.entity.Recipe
 import com.dirac.mactrack.data.food.asFoodItem
 import com.dirac.mactrack.data.food.cnfFoodDetail
 import com.dirac.mactrack.data.food.foodItemDetail
+import com.dirac.mactrack.data.food.withGramsFirst
+import com.dirac.mactrack.data.food.FoodDetail
 import com.dirac.mactrack.data.food.Nutrients
 import com.dirac.mactrack.data.food.PortionUnit
 import com.dirac.mactrack.data.food.pickPreferredCnfMeasure
+import com.dirac.mactrack.data.off.OffLookup
 import com.dirac.mactrack.data.off.OffProduct
 import com.dirac.mactrack.data.off.OpenFoodFactsRepository
 import com.dirac.mactrack.data.repository.FoodRepository
@@ -45,7 +48,9 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -55,7 +60,8 @@ import java.time.LocalTime
 
 data class CnfSearchHit(
     val food: CnfFood,
-    val preferredMeasure: CnfMeasure?
+    val preferredMeasure: CnfMeasure?,
+    val detail: FoodDetail
 )
 
 internal data class SearchDayNutrition(
@@ -75,7 +81,8 @@ class UnifiedSearchViewModel(
     private val logDateStore: LogDateStore,
     private val openFoodFactsRepository: OpenFoodFactsRepository,
     private val goalRepository: GoalRepository,
-    private val savedState: SavedStateHandle = SavedStateHandle()
+    private val savedState: SavedStateHandle = SavedStateHandle(),
+    private val gramsFirst: StateFlow<Boolean> = MutableStateFlow(false)
 ) : ViewModel() {
 
     private val _query = MutableStateFlow("")
@@ -170,6 +177,12 @@ class UnifiedSearchViewModel(
     val recent: StateFlow<List<MealEntry>> = mealEntryRepository.getRecentDistinct(20)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
+    // The last log of each food while "Show grams first" is on; null when it is off (or still loading).
+    @OptIn(ExperimentalCoroutinesApi::class)
+    val lastLogged: StateFlow<Map<Pair<String, String>, MealEntry>?> = gramsFirst
+        .flatMapLatest { on -> if (on) mealEntryRepository.getLastLogged() else flowOf(null) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
+
     @OptIn(ExperimentalCoroutinesApi::class)
     internal fun goToFoods(hour: Int) = selectedDate.flatMapLatest { date ->
         mealEntryRepository.getGoToFoods(date, hour)
@@ -186,7 +199,10 @@ class UnifiedSearchViewModel(
             val hits = withContext(Dispatchers.IO) {
                 val foods = cnfRepository.search(q)
                 val byCode = cnfRepository.measuresForCodes(foods.map { it.code })
-                foods.map { CnfSearchHit(it, pickPreferredCnfMeasure(byCode[it.code].orEmpty())) }
+                foods.map {
+                    val measures = byCode[it.code].orEmpty()
+                    CnfSearchHit(it, pickPreferredCnfMeasure(measures), cnfFoodDetail(it, measures))
+                }
             }
             if (_query.value == q) _common.value = hits
         }
@@ -216,13 +232,17 @@ class UnifiedSearchViewModel(
     }
 
     fun addToCart(source: String, id: String) {
+        val showGrams = gramsFirst.value
         queueFoods {
-            val detail = when (source) {
+            // Read before a slow branded lookup, so "+" adds the portion the row was showing.
+            val last = if (showGrams) mealEntryRepository.getLastLogged().first()[source to id] else null
+            val food = when (source) {
                 "cnf" -> cnfRepository.getFood(id.toIntOrNull() ?: -1)?.let { cnfFoodDetail(it, cnfRepository.measures(it.code)) }
                 "custom" -> foodRepository.getFood(id)?.let { foodItemDetail(it) }
-                "branded" -> openFoodFactsRepository.lookup(id)
+                "branded" -> (openFoodFactsRepository.lookup(id) as? OffLookup.Found)?.food
                 else -> null
             } ?: return@queueFoods emptyList()
+            val detail = (if (showGrams) food.withGramsFirst(last) else null) ?: food
             val unit = detail.units.find { it.label == detail.defaultUnitLabel }
                 ?: detail.units.firstOrNull() ?: return@queueFoods emptyList()
             listOf(detail.toCartItem(detail.defaultAmount, unit, source, id))
@@ -355,7 +375,8 @@ class UnifiedSearchViewModel(
                 UnifiedSearchViewModel(
                     app.foodRepository, app.cnfRepository, app.cartRepository, app.mealEntryRepository,
                     app.mealTemplateRepository, app.recipeRepository, app.ingredientBuilder, app.logDateStore,
-                    app.openFoodFactsRepository, app.goalRepository, createSavedStateHandle()
+                    app.openFoodFactsRepository, app.goalRepository, createSavedStateHandle(),
+                    app.themeRepository.gramsFirst
                 )
             }
         }
