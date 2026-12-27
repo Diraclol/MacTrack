@@ -1,6 +1,6 @@
 # MacTrack — Engineering Summary
 
-*Last updated: 2026-12-16*
+*Last updated: 2026-12-26*
 *Engineering status plus the rules and decisions that shape the code — architecture and "why", not step-by-step how-to. Current status lives in [MACTRACK_STATE.md](MACTRACK_STATE.md); deferred work in [BACKLOG.md](BACKLOG.md); the threat model in [SECURITY.md](SECURITY.md).*
 
 ---
@@ -12,13 +12,13 @@
 | **App** | Local-first Android calorie + macro tracker. Offline core, single user, no backend yet. |
 | **Core (calc engine)** | Done, unit-tested. BMR (Katch-McArdle when body fat is set, else Mifflin–St Jeor) → TDEE → macro split; matches tdeecalculator.net. |
 | **Food log + search + dashboard + Kitchen** | Built and running on device. Reviewed by screenshot. |
-| **Data** | Room (`mactrack.db`, **schema v9**) + bundled read-only CNF asset (`cnf.db`). |
+| **Data** | Room (`mactrack.db`, **schema v10**) + bundled read-only CNF asset (`cnf.db`). |
 | **AI assistant** | SHIPPED — an opt-in chat tab (BYO-key, OpenAI-compatible, default Gemini): text + food-photo (vision) → macro estimate → review → log. Key encrypted in the Keystore. `data/ai/`, `ui/feature/ai/`. |
 | **Accounts / roles / shared DB** | Not built (scheduled last). Backend decided: **Supabase** (Neon and Convex both evaluated and rejected; see BACKEND_RESEARCH.md). |
 | **Barcode scanning** | Manual entry + **on-device camera scan** (CameraX 1.6.2 + bundled ML Kit `barcode-scanning:17.3.0`, offline, no key). `ui/feature/scanner/`. |
-| **Next up** | PROF-1, PROF-3, AI-3, AI-4 and REL-2 verified. Shared nutrient-ring drawing and OFF request pacing are complete; see MACTRACK_STATE. Accounts stay post-release. |
+| **Next up** | No feature in progress; see MACTRACK_STATE. Accounts stay post-release. |
 
-**Build gate:** schema changes can't be finished from the editor — they need a device build so KSP regenerates `app/schemas/.../N.json`. Do them one migration at a time. (All of SCHEMA-1..6 shipped; DB is at v9.)
+**Build gate:** schema changes can't be finished from the editor — they need a device build so KSP regenerates `app/schemas/.../N.json`. Do them one migration at a time. (All of SCHEMA-1..6 shipped; DB is at v10.)
 
 ---
 
@@ -28,7 +28,7 @@
 |---|---|
 | Language | Kotlin |
 | UI | Jetpack Compose (Material3 1.4.0, Compose BOM 2026.02.01) |
-| Persistence | Room (KSP), schema version **9**, `exportSchema = true` |
+| Persistence | Room (KSP), schema version **10**, `exportSchema = true` |
 | DI | Manual — `MacTrackApplication` holds every repository as a `lazy val`. No Hilt/Koin. |
 | Package root | `com.dirac.mactrack` |
 | Bundled data | Canadian Nutrient File — `app/src/main/assets/cnf.db` (~2 MB, read-only) |
@@ -36,7 +36,7 @@
 | Camera | CameraX 1.6.2 + bundled ML Kit `barcode-scanning:17.3.0` (on-device, offline, no API key) for the barcode scanner. 17.3.0 is the 16 KB-aligned build AGP 9 requires. |
 | Secrets | AI API key encrypted with a hardware-backed Android **Keystore** AES-GCM key; only ciphertext in prefs (`data/ai/AiSettingsStore`). No secret is ever hardcoded or committed. |
 | Test devices | Pixel 8a (real) + emulator |
-| Source count | ~95 `.kt` files |
+| Source count | ~150 `.kt` files |
 
 ```bash
 ./gradlew :app:assembleDebug        # build
@@ -67,7 +67,7 @@ adb logcat                          # device logs
             ▼                      ▼                ▼                ▼         "settings" prefs)
    Room (mactrack.db)      CNF asset (cnf.db,   Open Food Facts   SharedPreferences
    entities + DAOs         read-only, opened    barcode lookup    (theme, start screen, avatar)
-   (schema v9)             OUTSIDE Room)        (network)
+   (schema v10)            OUTSIDE Room)        (network)
 ```
 
 ### File / package layout
