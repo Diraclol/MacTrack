@@ -10,6 +10,7 @@ import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.doubleClick
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
@@ -18,6 +19,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
+import androidx.compose.ui.test.performTouchInput
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.room.Room
@@ -234,6 +236,45 @@ class UnifiedSearchScreenTest {
                 }
                 assertEquals(1250.0, saved.calories, 0.0)
                 assertEquals(12.5, saved.proteinG, 0.0)
+            }
+        } finally {
+            database.close()
+        }
+    }
+
+    @Test
+    fun drinkCalculatorSurvivesRotationAndLogsOnceToTheSelectedDayAndHour() {
+        val date = LocalDate.of(2026, 5, 1)
+        val dateStore = LogDateStore().apply { set(date) }
+        val loggedCount = AtomicInteger()
+        val database = Room.inMemoryDatabaseBuilder(ApplicationProvider.getApplicationContext(), AppDatabase::class.java).build()
+        try {
+            ActivityScenario.launch(ComponentActivity::class.java).use { scenario ->
+                launchSearch(scenario, database, CartRepository(), dateStore, onLogged = { loggedCount.incrementAndGet() })
+                compose.onNodeWithText("Quick").performScrollTo().performClick()
+                compose.onNodeWithText("Alcoholic drink calculator").performScrollTo().performClick()
+                compose.onNodeWithText("Add to food log").performScrollTo().assertIsNotEnabled()
+                compose.onNodeWithText("Beer").performScrollTo().performClick()
+                compose.onNodeWithText("Total: 98 kcal").assertExists()
+                compose.onNodeWithText("Strength (% ABV)").performScrollTo().performTextReplacement("101")
+                compose.onNodeWithText("Enter a strength above 0 and up to 100").assertExists()
+                compose.onNodeWithText("Add to food log").performScrollTo().assertIsNotEnabled()
+                compose.onNodeWithText("Strength (% ABV)").performScrollTo().performTextReplacement("5,0")
+                compose.onNodeWithText("Carbs (g, optional)").performScrollTo().performTextReplacement("12,5")
+                scenario.recreate()
+                launchSearch(scenario, database, CartRepository(), dateStore, onLogged = { loggedCount.incrementAndGet() })
+                compose.onNodeWithText("Total: 148 kcal").assertExists()
+                compose.onNodeWithText("Add to food log").performScrollTo().performTouchInput { doubleClick() }
+                compose.waitUntil(timeoutMillis = 10_000) { loggedCount.get() > 0 }
+                compose.waitForIdle()
+                val saved = runBlocking { database.mealEntryDao().getForDate(date.toString()).first().single() }
+                assertEquals(1, loggedCount.get())
+                assertEquals("Drink", saved.foodName)
+                assertEquals(12 * 60, saved.timeMinutes)
+                assertEquals(148.03, saved.calories, 0.01)
+                assertEquals(12.5, saved.carbG, 0.0)
+                assertEquals(0.0, saved.proteinG, 0.0)
+                assertEquals(0.0, saved.fatG, 0.0)
             }
         } finally {
             database.close()
