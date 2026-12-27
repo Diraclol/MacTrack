@@ -36,7 +36,7 @@ Requires Android 8.0 or newer.
 
 - **Food logging** — a day view grouped by time, with per-day calorie and macro totals, macro rings
   and coloured pills, and a scrollable day strip. Copy a day or hour to another date, undo the last
-  change, and set saved meals to repeat as tap-to-log suggestions.
+  move, paste or copy, and set saved meals to repeat as tap-to-log suggestions.
 - **Food search across three sources** — a bundled **Canadian Nutrient File** (CNF) of common whole
   foods (offline), your own **saved custom foods**, and **Open Food Facts** for branded/day-to-day
   products by name or barcode (online, with a graceful offline fallback). It can also suggest your own
