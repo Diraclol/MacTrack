@@ -59,6 +59,10 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -156,6 +160,7 @@ fun TodayScreen(
     onOpenSearch: () -> Unit,
     onOpenSearchAtHour: (Int) -> Unit,
     onOpenEntry: (String) -> Unit,
+    onEditRecipe: (String) -> Unit = {},
     onOpenNutrient: (String) -> Unit = {},
     onScanBarcode: () -> Unit = {},
     onOpenAiPhoto: (() -> Unit)? = null,
@@ -173,12 +178,26 @@ fun TodayScreen(
     val showNutrients by themeViewModel.showLogNutrients.collectAsState()
     val foodLayout by themeViewModel.foodLayout.collectAsState()
     val copiedEntries by viewModel.copiedEntries.collectAsState()
+    val recipeIds by viewModel.recipeIds.collectAsState()
     val batchInProgress by viewModel.batchInProgress.collectAsState()
     var selectedIds by remember(selectedDate) { mutableStateOf<Set<String>?>(null) }
     val selection = selectedIds
     val selectedEntries = entries.filter { it.id in selection.orEmpty() && it.date == selectedDate.toString() }
     var batchAction by remember { mutableStateOf<BatchAction?>(null) }
     var batchFailed by remember { mutableStateOf(false) }
+
+    val notice by viewModel.notice.collectAsState()
+    val snackbar = remember { SnackbarHostState() }
+    // A newer notice restarts this, which takes the older snackbar (and its Undo) off the screen.
+    LaunchedEffect(notice) {
+        val shown = notice ?: return@LaunchedEffect
+        val result = snackbar.showSnackbar(
+            message = shown.message,
+            actionLabel = if (shown.undo != null) "Undo" else null,
+            duration = SnackbarDuration.Long
+        )
+        if (result == SnackbarResult.ActionPerformed) viewModel.undo(shown) else viewModel.dismissNotice(shown)
+    }
 
     fun finishBatch(success: Boolean) {
         if (success) selectedIds = null else batchFailed = true
@@ -386,6 +405,9 @@ fun TodayScreen(
             }
         }
 
+        // Between the list and the controls below it, so neither they nor the bottom nav can cover it.
+        SnackbarHost(snackbar)
+
         if (selection != null) {
             FoodLogSelectionBar(
                 count = selectedEntries.size,
@@ -441,6 +463,7 @@ fun TodayScreen(
         FoodLogDestinationDialog(
             action = action.label,
             initialDate = selectedDate,
+            now = viewModel::currentSlot,
             onDismiss = { batchAction = null },
             onConfirm = { date, hour ->
                 batchAction = null
@@ -479,6 +502,24 @@ fun TodayScreen(
                 style = MaterialTheme.typography.titleLarge,
                 modifier = Modifier.padding(horizontal = Spacing.lg, vertical = Spacing.sm)
             )
+            editableRecipeId(e, recipeIds)?.let { recipeId ->
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = Spacing.lg),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        "Editing the recipe changes future logs only. Past entries stay the same.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.weight(1f)
+                    )
+                    TextButton(onClick = {
+                        editingId = null
+                        viewModel.clearEditDetail()
+                        onEditRecipe(recipeId)
+                    }) { Text("Edit recipe") }
+                }
+            }
             // Live totals: recompute as the amount or unit changes, and show the chosen unit
             // (not grams). unit.per is per one of the selected unit; amount is how many.
             val liveUnit = detail.units.find { it.label == selectedUnit } ?: detail.units.firstOrNull()

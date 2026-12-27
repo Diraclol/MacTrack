@@ -26,11 +26,23 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import com.dirac.mactrack.data.session.LogDateStore
+import com.dirac.mactrack.data.session.SelectedDayPolicy
 import com.dirac.mactrack.ui.common.hourLabel
 import com.dirac.mactrack.ui.theme.Spacing
 import java.time.LocalDate
+import java.time.LocalTime
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
+
+internal data class LogSlot(val date: LocalDate, val hour: Int)
+
+// Today and the current hour, for the "Now" button. Refreshes the store's today first, so just after
+// midnight the new hour is never paired with yesterday's date. WAIT leaves the viewed day alone.
+internal fun LogDateStore.currentSlot(time: () -> LocalTime = LocalTime::now): LogSlot {
+    refreshToday(SelectedDayPolicy.WAIT)
+    return LogSlot(today.value, time().hour)
+}
 
 @Composable
 internal fun FoodLogSelectionBar(
@@ -60,6 +72,7 @@ internal fun FoodLogSelectionBar(
 internal fun FoodLogDestinationDialog(
     action: String,
     initialDate: LocalDate,
+    now: () -> LogSlot,
     onDismiss: () -> Unit,
     onConfirm: (LocalDate, Int?) -> Unit
 ) {
@@ -85,6 +98,12 @@ internal fun FoodLogDestinationDialog(
             title = { Text("$action entries") },
             text = {
                 Column {
+                    // Only fills in the choices below; nothing changes until the user confirms.
+                    OutlinedButton(onClick = {
+                        val slot = now()
+                        date = slot.date
+                        hour = slot.hour
+                    }) { Text("Now") }
                     Text("Date")
                     OutlinedButton(onClick = { showDatePicker = true }) {
                         Text(date.format(DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM)))

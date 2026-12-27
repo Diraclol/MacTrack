@@ -12,6 +12,7 @@ import com.dirac.mactrack.data.food.mealEntryDetail
 import com.dirac.mactrack.data.repository.FoodRepository
 import com.dirac.mactrack.data.repository.GoalRepository
 import com.dirac.mactrack.data.repository.MealEntryRepository
+import com.dirac.mactrack.data.repository.RecipeRepository
 import com.dirac.mactrack.data.session.LogDateStore
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
@@ -73,7 +74,7 @@ class MealLogViewModelTest {
                 MealLogViewModel(
                     entries, GoalRepository(database.goalDao()),
                     CnfRepository(ApplicationProvider.getApplicationContext()),
-                    FoodRepository(database.foodItemDao()), LogDateStore()
+                    FoodRepository(database.foodItemDao()), RecipeRepository(database.recipeDao()), LogDateStore()
                 )
             )
             val saved = withTimeout(10_000) {
