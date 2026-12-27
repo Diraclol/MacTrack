@@ -55,8 +55,8 @@ fun FavoriteUnitsScreen(
         ) {
             item {
                 Text(
-                    "Pin up to 2 units to the front of the serving picker on every food, so your go-to " +
-                        "units are always first. (Pinning a third replaces the oldest.)",
+                    "Pin up to 2 units. Foods with a serving show it first, followed by grams when available, " +
+                        "then your pinned units. Other foods show pinned units first. Pinning a third replaces the oldest.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )

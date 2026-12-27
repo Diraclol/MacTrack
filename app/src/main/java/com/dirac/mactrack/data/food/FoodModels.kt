@@ -217,18 +217,19 @@ val FAVORITE_UNIT_CATALOG: List<GenericServingUnit> = listOf(
     GenericServingUnit("cup", "cup", 240.0, isVolume = true)
 )
 
-// Return a copy of this FoodDetail with the user's favourite units pulled to the FRONT of the unit
-// list (so they are the first serving chips). A favourite the food already lists is just moved up; a
+// A named serving and grams precede favourites when the food has a serving.
+// A favourite the food already lists is just moved up; a
 // favourite it lacks is synthesised from the food's per-gram nutrients, but only when a gram basis
 // exists (some existing unit whose gram weight is known). A food with no gram basis (e.g. a frozen
 // log snapshot logged in an unknown unit) keeps only the favourites it already lists. The default
 // selected unit is left untouched -- favourites change chip order, not which unit is preselected.
 fun FoodDetail.withFavoriteUnits(favoriteKeys: List<String>): FoodDetail {
-    if (favoriteKeys.isEmpty()) return this
+    val serving = units.firstOrNull { it.label == "serving" || it.label.startsWith("serving (") }
+    if (favoriteKeys.isEmpty() && serving == null) return this
     val basis = units.firstOrNull { it.grams != null && it.grams > 0.0 }
     val perGram: Nutrients? = basis?.let { u -> u.grams?.let { g -> u.per * (1.0 / g) } }
     val ordered = ArrayList(units)
-    // Prepend in reverse so favoriteKeys[0] ends up leftmost.
+    // Prepend in reverse to preserve the user's order.
     for (key in favoriteKeys.asReversed()) {
         val existing = ordered.indexOfFirst { it.label == key }
         if (existing >= 0) {
@@ -238,6 +239,14 @@ fun FoodDetail.withFavoriteUnits(favoriteKeys: List<String>): FoodDetail {
             if (perGram == null) continue
             ordered.add(0, PortionUnit(generic.label, perGram * generic.grams, generic.grams))
         }
+    }
+    if (serving != null) {
+        // Stable sort keeps favourites and all remaining measures in their existing order.
+        ordered.sortBy { when (it.label) {
+            serving.label -> 0
+            "g" -> 1
+            else -> 2
+        } }
     }
     return copy(units = ordered)
 }
