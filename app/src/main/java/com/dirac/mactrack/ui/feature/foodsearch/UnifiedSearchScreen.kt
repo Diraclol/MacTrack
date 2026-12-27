@@ -85,6 +85,7 @@ import com.dirac.mactrack.ui.common.FoodThumbnail
 import com.dirac.mactrack.data.food.FoodDetail
 import com.dirac.mactrack.data.food.foodItemDetail
 import com.dirac.mactrack.data.food.withGramsFirst
+import com.dirac.mactrack.data.off.OffProduct
 import com.dirac.mactrack.data.off.asFoodDetail
 import com.dirac.mactrack.ui.common.displayPortionAmount
 import com.dirac.mactrack.ui.common.logDestinationLabel
@@ -98,16 +99,28 @@ internal fun servingText(amount: Double): String =
 // The row text while "Show grams first" is on (lastLogged is null when it is off). Null keeps the row's
 // usual serving text. Picker rows never use it, because "+" there adds one serving.
 internal fun gramsFirstLine(
-    lastLogged: Map<Pair<String, String>, MealEntry>?, source: String, id: String, food: () -> FoodDetail
+    lastLogged: Map<Pair<String, String>, MealEntry>?, source: String, id: String, hasCalories: Boolean = true,
+    food: () -> FoodDetail
 ): String? {
     if (lastLogged == null) return null
     val last = lastLogged[source to id]
     val start = food().withGramsFirst(last) ?: return null
     val unit = start.units.first { it.label == start.defaultUnitLabel }
     val n = unit.per * start.defaultAmount
-    val nutrition = "${n.kcal.roundToInt()} cal · ${n.protein.roundToInt()}P ${n.carb.roundToInt()}C ${n.fat.roundToInt()}F"
+    val nutrition = "${caloriesText(n.kcal, hasCalories)} · ${n.protein.roundToInt()}P ${n.carb.roundToInt()}C ${n.fat.roundToInt()}F"
     return if (last == null) "$nutrition · per 100 g"
     else "Last ${displayPortionAmount(start.defaultAmount)} ${unit.label} · $nutrition"
+}
+
+private fun caloriesText(kcal: Double, listed: Boolean) =
+    if (listed) "${kcal.roundToInt()} cal" else "No calories listed"
+
+// A branded search row's text.
+internal fun brandedLine(p: OffProduct, lastLogged: Map<Pair<String, String>, MealEntry>?): String {
+    gramsFirstLine(lastLogged, "branded", p.code, p.hasCalories) { p.asFoodDetail() }?.let { return it }
+    val scale = p.defaultGrams / 100.0
+    val portionLabel = if (p.hasDeclaredServing) p.defaultServingLabel else "100 g (weight fallback)"
+    return "${caloriesText(p.kcalPer100 * scale, p.hasCalories)} · ${(p.proteinPer100 * scale).roundToInt()}P ${(p.carbPer100 * scale).roundToInt()}C ${(p.fatPer100 * scale).roundToInt()}F · per $portionLabel"
 }
 
 private val TABS = listOf("All", "Foods", "Meals", "Recipes", "Quick")
@@ -143,6 +156,7 @@ fun UnifiedSearchScreen(
     val pendingDays by viewModel.pendingDays.collectAsState()
     val adding = selectedDate in pendingDays
     val loggingCart by viewModel.loggingCart.collectAsState()
+    val brandedAddFailure by viewModel.brandedAddFailure.collectAsState()
     val cartCount = cartItems.size
     val builderCount by viewModel.builderCount.collectAsState()
     val recent by viewModel.recent.collectAsState()
@@ -366,6 +380,32 @@ fun UnifiedSearchScreen(
         )
     }
 
+    brandedAddFailure?.let { failure ->
+        AlertDialog(
+            onDismissRequest = viewModel::dismissBrandedAddFailure,
+            title = { Text(if (failure.notFound) "Food not found" else "Couldn’t reach Open Food Facts") },
+            text = {
+                Text(
+                    if (failure.notFound) "Open Food Facts no longer lists this food, so it wasn’t added."
+                    else "The food wasn’t added. Check your connection and try again."
+                )
+            },
+            confirmButton = {
+                if (failure.notFound) {
+                    TextButton(onClick = viewModel::dismissBrandedAddFailure) { Text("OK") }
+                } else {
+                    TextButton(onClick = {
+                        viewModel.dismissBrandedAddFailure()
+                        viewModel.addToCart("branded", failure.id)
+                    }) { Text("Try again") }
+                }
+            },
+            dismissButton = if (failure.notFound) null else {
+                { TextButton(onClick = viewModel::dismissBrandedAddFailure) { Text("Cancel") } }
+            }
+        )
+    }
+
     if (showCreate) {
         ModalBottomSheet(
             onDismissRequest = { showCreate = false },
@@ -403,7 +443,7 @@ private fun AllTab(
     recent: List<com.dirac.mactrack.data.entity.MealEntry>,
     custom: List<com.dirac.mactrack.data.entity.FoodItem>,
     common: List<CnfSearchHit>,
-    branded: List<com.dirac.mactrack.data.off.OffProduct>,
+    branded: List<OffProduct>,
     searchingBranded: Boolean,
     onOpenFood: (String, String) -> Unit,
     viewModel: UnifiedSearchViewModel,
@@ -513,12 +553,9 @@ private fun AllTab(
                     item { EmptyHint("Searching online…") }
                 } else {
                     items(items = branded, key = { "b_" + it.code }) { p ->
-                        val scale = p.defaultGrams / 100.0
-                        val portionLabel = if (p.hasDeclaredServing) p.defaultServingLabel else "100 g (weight fallback)"
                         FoodRow(
                             name = p.name,
-                            line = gramsFirstLine(lastLogged, "branded", p.code) { p.asFoodDetail() }
-                                ?: "${(p.kcalPer100 * scale).roundToInt()} cal · ${(p.proteinPer100 * scale).roundToInt()}P ${(p.carbPer100 * scale).roundToInt()}C ${(p.fatPer100 * scale).roundToInt()}F · per $portionLabel",
+                            line = brandedLine(p, lastLogged),
                             onOpen = { onOpenFood("branded", p.code) },
                             onAdd = { viewModel.addToCart("branded", p.code) }
                         )
