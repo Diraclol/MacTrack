@@ -54,6 +54,19 @@ internal fun entryCount(count: Int): String = if (count == 1) "1 entry" else "$c
 internal fun editableRecipeId(entry: MealEntry, recipeIds: Set<String>): String? =
     entry.sourceId?.takeIf { entry.sourceType == "recipe" && it in recipeIds }
 
+// New rows for the same logged food on another day: only the id, date, time and timestamps change, the
+// nutrition stays exactly as it was logged. A null hour keeps each entry's own time.
+internal fun copiesFor(entries: List<MealEntry>, date: LocalDate, hour: Int?, now: Long): List<MealEntry> =
+    entries.map { entry ->
+        entry.copy(
+            id = UUID.randomUUID().toString(),
+            date = date.toString(),
+            timeMinutes = hour?.times(60) ?: entry.timeMinutes,
+            createdAt = now,
+            updatedAt = now
+        )
+    }
+
 class MealLogViewModel(
     private val mealEntryRepository: MealEntryRepository,
     private val goalRepository: GoalRepository,
@@ -149,7 +162,7 @@ class MealLogViewModel(
         }
     }
 
-    // The latest delete, move or paste. A newer one replaces it, so only the last can be undone.
+    // The latest delete, move, paste or copy. A newer one replaces it, so only the last can be undone.
     private val _notice = MutableStateFlow<FoodLogNotice?>(null)
     internal val notice: StateFlow<FoodLogNotice?> = _notice.asStateFlow()
 
@@ -196,17 +209,18 @@ class MealLogViewModel(
         val copied = _copiedEntries.value
         if (copied.isEmpty()) return
         runBatch(onResult) {
-            val now = System.currentTimeMillis()
-            val pasted = copied.map { entry ->
-                entry.copy(
-                    id = UUID.randomUUID().toString(),
-                    date = date.toString(),
-                    timeMinutes = hour?.times(60) ?: entry.timeMinutes,
-                    createdAt = now,
-                    updatedAt = now
-                )
-            }
+            val pasted = copiesFor(copied, date, hour, System.currentTimeMillis())
             undoable("pasted") { mealEntryRepository.pasteEntries(pasted) }
+            selectDate(date)
+        }
+    }
+
+    // Copies a day's or an hour's entries straight to another day, at their original times.
+    internal fun copyToDate(source: FoodLogCopySource, date: LocalDate, onResult: (Boolean) -> Unit) {
+        if (source.entries.isEmpty() || date == source.date) return
+        runBatch(onResult) {
+            val copies = copiesFor(source.entries, date, hour = null, now = System.currentTimeMillis())
+            undoable("copied") { mealEntryRepository.pasteEntries(copies) }
             selectDate(date)
         }
     }
