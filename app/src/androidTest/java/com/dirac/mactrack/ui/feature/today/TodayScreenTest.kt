@@ -287,19 +287,17 @@ class TodayScreenTest {
         compose.waitUntil(timeoutMillis = 10_000) { yogurt() == expected }
 
     @Test
-    fun undoRestoresASwipeDeletedEntryAndSitsAboveTheSearchDock() {
-        val original = yogurt()
-        waitForText("Greek yogurt")
+    fun deletingShowsNoMessageAndClearsAnOlderUndo() {
+        addLunchAtNoon()
+        invokeYogurtAction("Move to 12 PM")
+        waitForText("1 entry moved")
         invokeYogurtAction("Delete Greek yogurt")
-        waitForText("1 entry deleted")
-        val undo = compose.onNodeWithText("Undo").assertIsDisplayed().fetchSemanticsNode().boundsInRoot
-        val dock = compose.onNodeWithText("Search for a food").fetchSemanticsNode().boundsInRoot
-        check(undo.bottom <= dock.top)
-        compose.onNodeWithText("Undo").performClick()
-        waitForYogurt(original)
+        waitForYogurt(null)
         compose.waitUntil(timeoutMillis = 10_000) {
             compose.onAllNodesWithText("Undo").fetchSemanticsNodes().isEmpty()
         }
+        compose.onNodeWithText("deleted", substring = true).assertDoesNotExist()
+        compose.onNodeWithText("Lunch").assertExists()
     }
 
     // Gives the yogurt another hour to move to without showing all 24, which could scroll it away.
@@ -310,14 +308,20 @@ class TodayScreenTest {
     }
 
     @Test
-    fun undoRestoresAnEntryMovedToAnotherHour() {
+    fun undoRestoresAMovedEntryAndSitsAboveTheSearchDock() {
         val original = yogurt()
         addLunchAtNoon()
         invokeYogurtAction("Move to 12 PM")
         waitForText("1 entry moved")
         assertEquals(720, yogurt()?.timeMinutes)
+        val undo = compose.onNodeWithText("Undo").assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+        val dock = compose.onNodeWithText("Search for a food").fetchSemanticsNode().boundsInRoot
+        check(undo.bottom <= dock.top)
         compose.onNodeWithText("Undo").performClick()
         waitForYogurt(original)
+        compose.waitUntil(timeoutMillis = 10_000) {
+            compose.onAllNodesWithText("Undo").fetchSemanticsNodes().isEmpty()
+        }
     }
 
     @Test

@@ -171,12 +171,12 @@ class MealLogViewModel(
 
     fun deleteEntry(entry: MealEntry) {
         viewModelScope.launch {
-            undoable("deleted") { mealEntryRepository.removeEntries(listOf(entry.id)) }
+            removeQuietly(listOf(entry))
         }
     }
 
-    // The latest delete, move, paste, copy, or recurring meal logged or skipped. A newer one
-    // replaces it, so only the last can be undone.
+    // The latest move, paste, copy, or recurring meal logged or skipped. A newer one replaces it, so
+    // only the last can be undone. Deletes are final and show nothing.
     private val _notice = MutableStateFlow<FoodLogNotice?>(null)
     internal val notice: StateFlow<FoodLogNotice?> = _notice.asStateFlow()
 
@@ -186,6 +186,12 @@ class MealLogViewModel(
     private suspend fun undoable(verb: String, action: suspend () -> FoodLogChange) = logLock.withLock {
         val change = action()
         if (change.size > 0) _notice.value = FoodLogNotice("${entryCount(change.size)} $verb", change)
+    }
+
+    // Also clears an older message, so its Undo can't act on food that was just deleted.
+    private suspend fun removeQuietly(entries: List<MealEntry>) = logLock.withLock {
+        mealEntryRepository.removeEntries(entries.map { it.id })
+        _notice.value = null
     }
 
     internal fun undo(notice: FoodLogNotice) {
@@ -252,7 +258,7 @@ class MealLogViewModel(
     fun removeEntries(entries: List<MealEntry>, onResult: (Boolean) -> Unit) {
         if (entries.isEmpty()) return
         runBatch(onResult) {
-            undoable("removed") { mealEntryRepository.removeEntries(entries.map { it.id }) }
+            removeQuietly(entries)
         }
     }
 
