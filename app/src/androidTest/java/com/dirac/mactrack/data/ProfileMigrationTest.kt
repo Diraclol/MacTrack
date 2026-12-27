@@ -35,7 +35,7 @@ class ProfileMigrationTest {
             old.version = 8
         }
         val database = Room.databaseBuilder(context, AppDatabase::class.java, name)
-            .addMigrations(MIGRATION_8_9).build()
+            .addMigrations(MIGRATION_8_9, MIGRATION_9_10).build()
         try {
             val dao = database.userProfileDao()
             val original = dao.getProfileOnce()!!

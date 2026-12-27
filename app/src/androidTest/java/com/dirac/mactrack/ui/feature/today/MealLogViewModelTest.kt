@@ -12,6 +12,7 @@ import com.dirac.mactrack.data.food.mealEntryDetail
 import com.dirac.mactrack.data.repository.FoodRepository
 import com.dirac.mactrack.data.repository.GoalRepository
 import com.dirac.mactrack.data.repository.MealEntryRepository
+import com.dirac.mactrack.data.repository.MealTemplateRepository
 import com.dirac.mactrack.data.repository.RecipeRepository
 import com.dirac.mactrack.data.session.LogDateStore
 import java.time.LocalDate
@@ -77,7 +78,8 @@ class MealLogViewModelTest {
             val viewModel = MealLogViewModel(
                 entries, GoalRepository(database.goalDao()),
                 CnfRepository(ApplicationProvider.getApplicationContext()),
-                FoodRepository(database.foodItemDao()), RecipeRepository(database.recipeDao()), LogDateStore()
+                FoodRepository(database.foodItemDao()), MealTemplateRepository(database.mealTemplateDao()),
+                RecipeRepository(database.recipeDao()), LogDateStore()
             )
             val day = LocalDate.parse(coffee.date)
             val source = FoodLogCopySource(day, listOf(coffee))
@@ -105,7 +107,8 @@ class MealLogViewModelTest {
                 MealLogViewModel(
                     entries, GoalRepository(database.goalDao()),
                     CnfRepository(ApplicationProvider.getApplicationContext()),
-                    FoodRepository(database.foodItemDao()), RecipeRepository(database.recipeDao()), LogDateStore()
+                    FoodRepository(database.foodItemDao()), MealTemplateRepository(database.mealTemplateDao()),
+                RecipeRepository(database.recipeDao()), LogDateStore()
                 )
             )
             val saved = withTimeout(10_000) {

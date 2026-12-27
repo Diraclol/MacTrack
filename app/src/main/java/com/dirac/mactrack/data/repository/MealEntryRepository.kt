@@ -2,6 +2,7 @@ package com.dirac.mactrack.data.repository
 
 import com.dirac.mactrack.data.dao.DailyTotals
 import com.dirac.mactrack.data.dao.FoodLogChange
+import com.dirac.mactrack.data.dao.HandledRecurring
 import com.dirac.mactrack.data.dao.MealEntryDao
 import com.dirac.mactrack.data.entity.MealEntry
 import kotlinx.coroutines.flow.Flow
@@ -27,6 +28,8 @@ class MealEntryRepository(private val mealEntryDao: MealEntryDao) {
         mealEntryDao.getGoToFoods(date.minusDays(29).toString(), date.toString(), hour * 60, (hour + 1) * 60)
     suspend fun removeEntries(ids: List<String>): FoodLogChange = mealEntryDao.removeEntries(ids)
     suspend fun pasteEntries(entries: List<MealEntry>): FoodLogChange = mealEntryDao.addEntries(entries)
+    suspend fun handleRecurring(handled: HandledRecurring, entries: List<MealEntry>): FoodLogChange =
+        mealEntryDao.handleRecurring(handled, entries)
     suspend fun undo(change: FoodLogChange): Int = mealEntryDao.undo(change)
     suspend fun moveEntries(ids: List<String>, date: String, timeMinutes: Int?): FoodLogChange =
         mealEntryDao.moveEntries(ids, date, timeMinutes, System.currentTimeMillis())

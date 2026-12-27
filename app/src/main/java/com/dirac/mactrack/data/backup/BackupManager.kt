@@ -8,6 +8,8 @@ import com.dirac.mactrack.data.entity.MealTemplate
 import com.dirac.mactrack.data.entity.MealTemplateItem
 import com.dirac.mactrack.data.entity.Recipe
 import com.dirac.mactrack.data.entity.RecipeIngredient
+import com.dirac.mactrack.data.entity.RecurringMeal
+import com.dirac.mactrack.data.entity.EVERY_DAY
 import com.dirac.mactrack.data.entity.UserProfile
 import com.dirac.mactrack.data.entity.WeightEntry
 import org.json.JSONArray
@@ -26,7 +28,7 @@ class BackupManager(private val db: AppDatabase) {
     suspend fun exportJson(): String {
         val root = JSONObject()
         root.put("app", "MacTrack")
-        root.put("schemaVersion", 9)
+        root.put("schemaVersion", 10)
         root.put("exportedAt", System.currentTimeMillis())
         root.put("foods", JSONArray().apply { db.foodItemDao().getAllOnce().forEach { put(it.toJson()) } })
         root.put("goals", JSONArray().apply { db.goalDao().getAllOnce().forEach { put(it.toJson()) } })
@@ -35,6 +37,7 @@ class BackupManager(private val db: AppDatabase) {
         db.userProfileDao().getProfileOnce()?.let { root.put("profile", it.toJson()) }
         root.put("mealTemplates", JSONArray().apply { db.mealTemplateDao().getAllTemplatesOnce().forEach { put(it.toJson()) } })
         root.put("mealTemplateItems", JSONArray().apply { db.mealTemplateDao().getAllItemsOnce().forEach { put(it.toJson()) } })
+        root.put("recurringMeals", JSONArray().apply { db.mealTemplateDao().getAllRecurringOnce().forEach { put(it.toJson()) } })
         root.put("recipes", JSONArray().apply { db.recipeDao().getAllRecipesOnce().forEach { put(it.toJson()) } })
         root.put("recipeIngredients", JSONArray().apply { db.recipeDao().getAllIngredientsOnce().forEach { put(it.toJson()) } })
         return root.toString(2)
@@ -55,6 +58,14 @@ class BackupManager(private val db: AppDatabase) {
         if (root.has("profile") && !root.isNull("profile")) { db.userProfileDao().upsert(profileFromJson(root.getJSONObject("profile"))); hadProfile = true }
         root.optJSONArray("mealTemplates")?.let { a -> for (i in 0 until a.length()) { db.mealTemplateDao().insertTemplate(templateFromJson(a.getJSONObject(i))); templates++ } }
         root.optJSONArray("mealTemplateItems")?.let { a -> for (i in 0 until a.length()) db.mealTemplateDao().insertItem(templateItemFromJson(a.getJSONObject(i))) }
+        // Missing in backups from before v10. Runs after the meals, so a rule without its meal is left out.
+        root.optJSONArray("recurringMeals")?.let { a ->
+            for (i in 0 until a.length()) {
+                val rule = recurringFromJson(a.getJSONObject(i))
+                val usable = rule.hour in 0..23 && rule.weekdays in 1..EVERY_DAY
+                if (usable && db.mealTemplateDao().getTemplate(rule.templateId) != null) db.mealTemplateDao().upsertRecurring(rule)
+            }
+        }
         root.optJSONArray("recipes")?.let { a -> for (i in 0 until a.length()) { db.recipeDao().insertRecipe(recipeFromJson(a.getJSONObject(i))); recipes++ } }
         root.optJSONArray("recipeIngredients")?.let { a -> for (i in 0 until a.length()) db.recipeDao().insertIngredient(recipeIngredientFromJson(a.getJSONObject(i))) }
 
@@ -154,6 +165,16 @@ private fun MealTemplateItem.toJson() = JSONObject().apply {
 
 private fun templateItemFromJson(o: JSONObject) = MealTemplateItem(
     id = o.getString("id"), templateId = o.getString("templateId"), foodId = o.getString("foodId"), amount = o.getDouble("amount")
+)
+
+private fun RecurringMeal.toJson() = JSONObject().apply {
+    put("id", id); put("templateId", templateId); put("hour", hour); put("weekdays", weekdays)
+    handledDate?.let { put("handledDate", it) }
+}
+
+private fun recurringFromJson(o: JSONObject) = RecurringMeal(
+    id = o.getString("id"), templateId = o.getString("templateId"), hour = o.getInt("hour"),
+    weekdays = o.getInt("weekdays"), handledDate = o.strOrNull("handledDate")
 )
 
 private fun Recipe.toJson() = JSONObject().apply {

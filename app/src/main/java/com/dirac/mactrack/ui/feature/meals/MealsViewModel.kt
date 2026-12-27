@@ -12,12 +12,14 @@ import com.dirac.mactrack.MacTrackApplication
 import com.dirac.mactrack.data.builder.DraftIngredient
 import com.dirac.mactrack.data.builder.IngredientBuilderRepository
 import com.dirac.mactrack.data.entity.FoodItem
+import com.dirac.mactrack.data.entity.RecurringMeal
 import com.dirac.mactrack.data.repository.FoodRepository
 import com.dirac.mactrack.data.repository.MealTemplateRepository
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
@@ -62,6 +64,25 @@ class MealsViewModel(
 
     val ingredients: StateFlow<List<DraftIngredient>> = ingredientBuilder.items
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    // When this meal repeats. Saved on its own, apart from the draft, because a rule never changes the
+    // meal itself. Empty for a meal that isn't saved yet.
+    val recurring: StateFlow<List<RecurringMeal>> =
+        (if (editId != null) mealTemplateRepository.getRecurringFor(editId) else flowOf(emptyList()))
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    // Null adds a rule. Changing one keeps its id and the day it was last logged or skipped.
+    fun saveRecurring(existing: RecurringMeal?, hour: Int, weekdays: Int) {
+        val mealId = editId ?: return
+        if (weekdays == 0) return
+        val rule = existing?.copy(hour = hour, weekdays = weekdays)
+            ?: RecurringMeal(templateId = mealId, hour = hour, weekdays = weekdays)
+        viewModelScope.launch { mealTemplateRepository.saveRecurring(rule) }
+    }
+
+    fun removeRecurring(rule: RecurringMeal) {
+        viewModelScope.launch { mealTemplateRepository.deleteRecurring(rule) }
+    }
 
     fun setServings(foodId: String, servings: Double) = ingredientBuilder.setServings(foodId, servings)
 

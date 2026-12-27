@@ -105,6 +105,57 @@ class FoodLogUndoTest {
         assertEquals(0, repository.moveEntries(listOf("gone"), "2026-12-31", 60).size)
         assertTrue(dao.rowSet() == setOf(oats, soup, other))
     }
+
+    private val monday = HandledRecurring("rule", "2026-05-04")
+    private val meal = listOf(oats.copy(id = "m1"), soup.copy(id = "m2"))
+
+    @Test
+    fun aRecurringMealIsLoggedOncePerDayAndUndoSuggestsItAgain() = runBlocking {
+        val change = repository.handleRecurring(monday, meal)
+        assertEquals(setOf(oats, soup, other) + meal, dao.rowSet())
+        assertEquals("2026-05-04", dao.handled["rule"])
+
+        val again = repository.handleRecurring(monday, meal.map { it.copy(id = "again-${it.id}") })
+        assertEquals(0, again.size)
+        assertEquals(null, again.handled)
+        assertEquals(5, dao.rowSet().size)
+
+        assertEquals(0, repository.undo(change))
+        assertEquals(setOf(oats, soup, other), dao.rowSet())
+        assertEquals(null, dao.handled["rule"])
+    }
+
+    @Test
+    fun undoKeepsTheSuggestionHiddenWhilePartOfTheMealStaysLogged() = runBlocking {
+        val change = repository.handleRecurring(monday, meal)
+        repository.logEntry(meal.first().copy(amount = 9.0))
+
+        assertEquals(1, repository.undo(change))
+        assertEquals("2026-05-04", dao.handled["rule"])
+    }
+
+    @Test
+    fun aSkipAddsNoFoodAndCanBeUndone() = runBlocking {
+        val change = repository.handleRecurring(monday, emptyList())
+        assertEquals(setOf(oats, soup, other), dao.rowSet())
+        assertEquals("2026-05-04", dao.handled["rule"])
+        repository.undo(change)
+        assertEquals(null, dao.handled["rule"])
+    }
+
+    @Test
+    fun undoingYesterdaysLogLeavesTodayHandled() = runBlocking {
+        val yesterday = repository.handleRecurring(monday, meal)
+        repository.handleRecurring(monday.copy(date = "2026-05-05"), emptyList())
+        repository.undo(yesterday)
+        assertEquals("2026-05-05", dao.handled["rule"])
+    }
+
+    @Test
+    fun aDeletedRuleLogsNothing() = runBlocking {
+        assertEquals(0, repository.handleRecurring(HandledRecurring("gone", "2026-05-04"), meal).size)
+        assertEquals(setOf(oats, soup, other), dao.rowSet())
+    }
 }
 
 // Runs the DAO's real removal, move, paste and undo code over a map instead of SQLite.
@@ -124,6 +175,17 @@ private class FakeDao(vararg entries: MealEntry) : MealEntryDao {
                 row.copy(date = date, timeMinutes = timeMinutes ?: row.timeMinutes, updatedAt = updatedAt)
             }
         }
+
+    // Which day each repeat rule was handled; a rule that isn't here doesn't exist.
+    val handled = mutableMapOf<String, String?>("rule" to null)
+    override suspend fun markRecurringHandled(ruleId: String, date: String): Int {
+        if (ruleId !in handled || handled[ruleId] == date) return 0
+        handled[ruleId] = date
+        return 1
+    }
+    override suspend fun clearRecurringHandled(ruleId: String, date: String) {
+        if (handled[ruleId] == date) handled[ruleId] = null
+    }
 
     override fun getForDate(date: String): Flow<List<MealEntry>> = emptyFlow()
     override fun getLoggedDates(since: String): Flow<List<String>> = emptyFlow()

@@ -10,14 +10,19 @@ import com.dirac.mactrack.MacTrackApplication
 import com.dirac.mactrack.data.entity.Goal
 import com.dirac.mactrack.data.entity.MealEntry
 import com.dirac.mactrack.data.cnf.CnfRepository
+import com.dirac.mactrack.data.cart.mealCartItems
+import com.dirac.mactrack.data.cart.toMealEntry
 import com.dirac.mactrack.data.dao.FoodLogChange
+import com.dirac.mactrack.data.dao.HandledRecurring
 import com.dirac.mactrack.data.food.FoodDetail
 import com.dirac.mactrack.data.food.PortionUnit
 import com.dirac.mactrack.data.food.entryFoodDetail
 import com.dirac.mactrack.data.food.stagePortion
 import com.dirac.mactrack.data.repository.FoodRepository
+import com.dirac.mactrack.data.repository.MealTemplateRepository
 import com.dirac.mactrack.data.repository.RecipeRepository
 import com.dirac.mactrack.data.session.LogDateStore
+import com.dirac.mactrack.data.session.SelectedDayPolicy
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -72,6 +77,7 @@ class MealLogViewModel(
     private val goalRepository: GoalRepository,
     private val cnfRepository: CnfRepository,
     private val foodRepository: FoodRepository,
+    private val mealTemplateRepository: MealTemplateRepository,
     recipeRepository: RecipeRepository,
     private val logDateStore: LogDateStore
 ) : ViewModel() {
@@ -89,6 +95,13 @@ class MealLogViewModel(
     val recipeIds: StateFlow<Set<String>> = recipeRepository.getRecipes()
         .map { recipes -> recipes.mapTo(mutableSetOf()) { it.id } }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptySet())
+
+    // Recurring meals still waiting to be logged or skipped. Kept apart from todayEntries on purpose.
+    internal val recurring: StateFlow<List<RecurringSuggestion>> = combine(
+        logDateStore.date, logDateStore.today,
+        mealTemplateRepository.getRecurring(), mealTemplateRepository.repairIds()
+    ) { viewed, today, rules, incomplete -> recurringSuggestions(viewed, today, rules, incomplete) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     fun selectDate(date: LocalDate) { logDateStore.set(date) }
     fun shiftDay(delta: Long) { logDateStore.set(logDateStore.current().plusDays(delta)) }
@@ -162,7 +175,8 @@ class MealLogViewModel(
         }
     }
 
-    // The latest delete, move, paste or copy. A newer one replaces it, so only the last can be undone.
+    // The latest delete, move, paste, copy, or recurring meal logged or skipped. A newer one
+    // replaces it, so only the last can be undone.
     private val _notice = MutableStateFlow<FoodLogNotice?>(null)
     internal val notice: StateFlow<FoodLogNotice?> = _notice.asStateFlow()
 
@@ -242,6 +256,38 @@ class MealLogViewModel(
         }
     }
 
+    // Logs the whole meal at the rule's hour. Does nothing if a food went missing since the suggestion
+    // was shown; it then changes to offer Repair.
+    internal fun logRecurring(suggestion: RecurringSuggestion, onResult: (Boolean) -> Unit) {
+        runBatch(onResult) {
+            if (!isStillToday(suggestion)) return@runBatch
+            val items = mealCartItems(mealTemplateRepository.getItems(suggestion.mealId), foodRepository::getFood)
+                ?: return@runBatch
+            val date = suggestion.date.toString()
+            val entries = items.map { it.toMealEntry(date, suggestion.hour * 60) }
+            undoable("logged") {
+                mealEntryRepository.handleRecurring(HandledRecurring(suggestion.ruleId, date), entries)
+            }
+        }
+    }
+
+    internal fun skipRecurring(suggestion: RecurringSuggestion, onResult: (Boolean) -> Unit) {
+        runBatch(onResult) {
+            if (!isStillToday(suggestion)) return@runBatch
+            logLock.withLock {
+                val handled = HandledRecurring(suggestion.ruleId, suggestion.date.toString())
+                val change = mealEntryRepository.handleRecurring(handled, emptyList())
+                if (change.handled != null) _notice.value = FoodLogNotice("${suggestion.mealName} skipped today", change)
+            }
+        }
+    }
+
+    // A tap can land just after midnight, before the screen has moved on to the new day.
+    private fun isStillToday(suggestion: RecurringSuggestion): Boolean {
+        logDateStore.refreshToday(SelectedDayPolicy.WAIT)
+        return suggestion.date == logDateStore.today.value
+    }
+
     private fun runBatch(onResult: (Boolean) -> Unit, action: suspend () -> Unit) {
         if (_batchInProgress.value) return
         _batchInProgress.value = true
@@ -301,7 +347,7 @@ class MealLogViewModel(
         val Factory: ViewModelProvider.Factory = viewModelFactory {
             initializer {
                 val app = this[APPLICATION_KEY] as MacTrackApplication
-                MealLogViewModel(app.mealEntryRepository, app.goalRepository, app.cnfRepository, app.foodRepository, app.recipeRepository, app.logDateStore)
+                MealLogViewModel(app.mealEntryRepository, app.goalRepository, app.cnfRepository, app.foodRepository, app.mealTemplateRepository, app.recipeRepository, app.logDateStore)
             }
         }
     }

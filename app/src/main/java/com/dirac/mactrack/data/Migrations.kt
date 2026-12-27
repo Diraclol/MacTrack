@@ -81,3 +81,15 @@ val MIGRATION_8_9 = object : Migration(8, 9) {
         db.execSQL("ALTER TABLE user_profile ADD COLUMN name TEXT")
     }
 }
+
+// 9 -> 10: repeat rules for saved meals. A new table only; nothing existing is touched. No column
+// has a SQL DEFAULT, and handledDate is nullable, matching RecurringMeal.
+val MIGRATION_9_10 = object : Migration(9, 10) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL(
+            "CREATE TABLE IF NOT EXISTS `recurring_meals` (`id` TEXT NOT NULL, " +
+                "`templateId` TEXT NOT NULL, `hour` INTEGER NOT NULL, `weekdays` INTEGER NOT NULL, " +
+                "`handledDate` TEXT, PRIMARY KEY(`id`))"
+        )
+    }
+}
