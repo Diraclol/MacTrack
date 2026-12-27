@@ -51,6 +51,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -67,7 +68,8 @@ data class CnfSearchHit(
 internal data class SearchDayNutrition(
     val date: LocalDate,
     val loggedCalories: Double,
-    val remaining: Nutrients?
+    val remaining: Nutrients?,
+    val goal: Nutrients?
 )
 
 // A branded food "+" could not add. notFound means Open Food Facts answered but no longer lists it.
@@ -159,6 +161,11 @@ class UnifiedSearchViewModel(
                         carb = it.carbGoalG - (logged?.carbG ?: 0.0),
                         fat = it.fatGoalG - (logged?.fatG ?: 0.0)
                     )
+                },
+                goal = goal?.let {
+                    Nutrients.ZERO.copy(
+                        kcal = it.calorieGoal, protein = it.proteinGoalG, carb = it.carbGoalG, fat = it.fatGoalG
+                    )
                 }
             )
         }
@@ -189,6 +196,22 @@ class UnifiedSearchViewModel(
     val lastLogged: StateFlow<Map<Pair<String, String>, MealEntry>?> = gramsFirst
         .flatMapLatest { on -> if (on) mealEntryRepository.getLastLogged() else flowOf(null) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
+
+    // Saved foods, meals and recipes that fit the selected day after its logged and queued foods.
+    @OptIn(ExperimentalCoroutinesApi::class)
+    internal val fitSuggestions: StateFlow<List<FitSuggestion>> = dayNutrition.flatMapLatest { day ->
+        val goal = day?.goal
+        val remaining = day?.remaining
+        if (goal == null || remaining == null) flowOf(emptyList())
+        else combine(
+            cartItems(day.date),
+            fitCandidates(foodRepository, mealTemplateRepository, recipeRepository, lastLogged)
+        ) { queued, candidates ->
+            val left = queued.fold(remaining) { sum, item -> sum + item.nutrients * -1.0 }
+            rankFits(goal, left, candidates)
+        }
+    }.flowOn(Dispatchers.Default)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     @OptIn(ExperimentalCoroutinesApi::class)
     internal fun goToFoods(hour: Int) = selectedDate.flatMapLatest { date ->
