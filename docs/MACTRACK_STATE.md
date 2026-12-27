@@ -11,7 +11,8 @@ The app is built and running on a real Pixel — a complete offline-first tracke
 - Onboarding + TDEE goal engine, goals with a reassess flow.
 - Food logging: day view with hour blocks, macro pills and rings, a micronutrient box, a week strip
   with date navigation, drag-to-reorder between blocks, swipe-to-delete. Entries can be moved, pasted
-  ("Now" button) or copied by day or hour to another date, and the last change can be undone.
+  ("Now" button) or copied by day or hour to another date, and the last of these can be
+  undone. Deletes are final.
 - Recurring meals: a saved meal can repeat at an hour on chosen weekdays. It is only a suggestion in
   today's log until it is tapped.
 - Three-source food search: the bundled Canadian Nutrient File (offline), custom foods, and Open Food
