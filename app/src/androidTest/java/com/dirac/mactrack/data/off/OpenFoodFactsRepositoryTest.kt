@@ -40,6 +40,16 @@ class OpenFoodFactsRepositoryTest {
     }
 
     @Test
+    fun nameSearchTellsMissingCaloriesFromListedZero() {
+        val body = """{"products":[
+            {"code":"1","product_name":"Water","nutriments":{"energy-kcal_100g":0}},
+            {"code":"2","product_name":"Bar","nutriments":{"proteins_100g":10}},
+            {"code":"3","product_name":"Bare"}]}"""
+        val hits = runBlocking { OpenFoodFactsRepository { _, _ -> HttpReply(200, body) }.searchByName("bar") }
+        assertEquals(listOf(true, false, false), hits.map { it.hasCalories })
+    }
+
+    @Test
     fun statusZeroIsNotFound() {
         assertEquals(OffLookup.NotFound, lookup("""{"status":0,"status_verbose":"no code or invalid code"}"""))
     }

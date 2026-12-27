@@ -25,7 +25,8 @@ data class OffProduct(
     val defaultServingLabel: String = "g",
     val defaultAmount: Double = 100.0,
     val defaultGrams: Double = 100.0,
-    val hasDeclaredServing: Boolean = false
+    val hasDeclaredServing: Boolean = false,
+    val hasCalories: Boolean = true   // false when Open Food Facts lists none, so kcalPer100 is not a real 0
 )
 
 // The portions the full product will offer when opened, with the macros a search hit carries.
@@ -144,7 +145,8 @@ class OpenFoodFactsRepository internal constructor(
                     defaultServingLabel = serving.unitLabel,
                     defaultAmount = serving.defaultAmount,
                     defaultGrams = serving.grams,
-                    hasDeclaredServing = serving.hasDeclaredServing
+                    hasDeclaredServing = serving.hasDeclaredServing,
+                    hasCalories = n?.numberOrNull("energy-kcal_100g") != null
                 )
             )
         }
