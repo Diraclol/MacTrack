@@ -6,6 +6,7 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
 import com.dirac.mactrack.data.AppDatabase
 import com.dirac.mactrack.data.entity.FoodItem
 import com.dirac.mactrack.data.repository.FoodRepository
@@ -48,6 +49,13 @@ class IngredientDraftTest {
         }
     }
 
+    // finishLoading publishes the items just before it marks the draft loaded, both in one main-thread
+    // step. The app also saves on the main thread, but this test does not, so let that step finish first.
+    private suspend fun awaitLoaded() {
+        withTimeout(10_000) { builder.items.first { it.isNotEmpty() } }
+        InstrumentationRegistry.getInstrumentation().runOnMainSync {}
+    }
+
     @Test fun restoredPickerCanAddBeforeReturningToNewMeal() {
         MealsViewModel(foods, meals, builder, null, state)
         builder.add("a", "Apple")
@@ -65,7 +73,7 @@ class IngredientDraftTest {
         meals.saveTemplate("Lunch", listOf("a" to 1.0))
         val id = meals.getTemplates().first().single().id
         val editor = MealsViewModel(foods, meals, builder, id, state)
-        withTimeout(10_000) { builder.items.first { it.isNotEmpty() } }
+        awaitLoaded()
         editor.setServings("a", 0.5)
         val (draft, handle) = restore()
         val restored = MealsViewModel(foods, meals, draft, id, handle)
@@ -78,7 +86,7 @@ class IngredientDraftTest {
         foods.addFood(FoodItem(id = "a", name = "Apple", calories = 80.0, proteinG = 0.0, carbG = 20.0, fatG = 0.0))
         val id = recipes.saveRecipe("Pie", 2.0, null, "P", listOf("a" to 2.0))
         val editor = RecipesViewModel(foods, recipes, builder, id, state)
-        withTimeout(10_000) { builder.items.first { it.isNotEmpty() } }
+        awaitLoaded()
         editor.removeIngredient("a")
         val (draft, handle) = restore()
         val restored = RecipesViewModel(foods, recipes, draft, id, handle)
