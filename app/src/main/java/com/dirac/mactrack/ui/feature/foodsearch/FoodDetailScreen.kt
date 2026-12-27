@@ -71,6 +71,17 @@ import kotlinx.coroutines.launch
 import java.time.LocalTime
 import kotlin.math.roundToInt
 
+private val gramWeight = Regex("""(\d+(?:[.,]\d+)?)\s*(?:g|gr|grams?)\b""", RegexOption.IGNORE_CASE)
+
+// Keep the stored unit key intact. Branded labels may already include the serving weight.
+internal fun servingDisplayLabel(label: String, grams: Double?): String {
+    if (grams == null || grams <= 0.0 || label == "g" || label == "ml") return label
+    val hasWeight = gramWeight.findAll(label).any {
+        it.groupValues[1].replace(',', '.').toDoubleOrNull() == grams
+    }
+    return if (hasWeight) label else "$label (${grams.roundToInt()} g)"
+}
+
 @Composable
 fun FoodDetailScreen(
     source: String,
@@ -162,12 +173,9 @@ fun FoodDetailScreen(
     }
     val isEntry = source == "entry"
 
-    // Show the gram weight next to a named serving (e.g. "1 thigh (68 g)") so the size is legible.
-    // Gram/millilitre base units and unknown-weight units are shown as-is. This only affects display;
-    // the stored unit label stays the plain key.
     fun labelWithWeight(label: String): String {
         val g = d.units.find { it.label == label }?.grams
-        return if (g != null && g > 0.0 && label != "g" && label != "ml") "$label (${g.roundToInt()} g)" else label
+        return servingDisplayLabel(label, g)
     }
 
     Box(modifier = modifier.fillMaxSize()) {
