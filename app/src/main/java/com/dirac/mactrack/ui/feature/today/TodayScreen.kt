@@ -185,6 +185,7 @@ fun TodayScreen(
     val selection = selectedIds
     val selectedEntries = entries.filter { it.id in selection.orEmpty() && it.date == selectedDate.toString() }
     var batchAction by remember { mutableStateOf<BatchAction?>(null) }
+    var pendingCopy by remember { mutableStateOf<FoodLogCopySource?>(null) }
     var batchFailed by remember { mutableStateOf(false) }
 
     val notice by viewModel.notice.collectAsState()
@@ -258,7 +259,12 @@ fun TodayScreen(
             onPrev = { viewModel.shiftDay(-1) },
             onNext = { viewModel.shiftDay(1) },
             onSelect = { viewModel.selectDate(it) },
-            onToday = { viewModel.goToToday() }
+            onToday = { viewModel.goToToday() },
+            menu = {
+                DayMenu(enabled = byHour.isNotEmpty() && selection == null && !batchInProgress) {
+                    pendingCopy = copySource(entries, selectedDate, hour = null)
+                }
+            }
         )
 
         Surface(
@@ -358,13 +364,12 @@ fun TodayScreen(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Surface(shape = RoundedCornerShape(50), color = MaterialTheme.colorScheme.surfaceVariant) {
-                            Text(
-                                hourLabel(hour),
-                                modifier = Modifier.padding(horizontal = Spacing.md, vertical = Spacing.xs),
-                                style = MaterialTheme.typography.labelMedium
-                            )
-                        }
+                        HourLabel(
+                            hour = hour,
+                            hasEntries = hourEntries.isNotEmpty(),
+                            enabled = selection == null && !batchInProgress,
+                            onCopy = { pendingCopy = copySource(entries, selectedDate, hour) }
+                        )
                         Box(Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) {
                             if (hourEntries.isNotEmpty()) {
                                 Row(
@@ -472,6 +477,16 @@ fun TodayScreen(
                 batchAction = null
                 if (action == BatchAction.Paste) viewModel.pasteEntries(date, hour, ::finishBatch)
                 else viewModel.moveEntries(selectedEntries, date, hour, ::finishBatch)
+            }
+        )
+    }
+    pendingCopy?.takeIf { it.entries.isNotEmpty() }?.let { source ->
+        FoodLogCopyDialog(
+            source = source,
+            onDismiss = { pendingCopy = null },
+            onConfirm = { date ->
+                pendingCopy = null
+                viewModel.copyToDate(source, date, ::finishBatch)
             }
         )
     }
@@ -851,8 +866,8 @@ private fun relativeLabel(d: LocalDate, today: LocalDate): String = when (d) {
     else -> d.dayOfWeek.getDisplayName(TextStyle.FULL, Locale.getDefault())
 }
 
-// Date header: prev/next arrows around the day label (tap the label to jump back to today) plus a
-// week strip. Collapsed, it is just the arrows and a short date.
+// Date header: prev/next arrows around the day label (tap the label to jump back to today), the day's
+// menu, and a week strip. Collapsed, the strip is gone and the date is short.
 @Composable
 private fun DayNavigator(
     selected: LocalDate,
@@ -863,7 +878,8 @@ private fun DayNavigator(
     onPrev: () -> Unit,
     onNext: () -> Unit,
     onSelect: (LocalDate) -> Unit,
-    onToday: () -> Unit
+    onToday: () -> Unit,
+    menu: @Composable () -> Unit
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -888,6 +904,7 @@ private fun DayNavigator(
             IconButton(onClick = onNext) {
                 Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = "Next day")
             }
+            menu()
         }
         // Keyed so a changed week start opens on the selected week, not on the old layout's saved page.
         if (expanded) key(weekStart) { DayStrip(selected, today, weekStart, weekProgress, onSelect) }

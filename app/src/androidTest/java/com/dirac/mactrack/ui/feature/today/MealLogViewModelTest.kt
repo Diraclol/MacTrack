@@ -14,6 +14,8 @@ import com.dirac.mactrack.data.repository.GoalRepository
 import com.dirac.mactrack.data.repository.MealEntryRepository
 import com.dirac.mactrack.data.repository.RecipeRepository
 import com.dirac.mactrack.data.session.LogDateStore
+import java.time.LocalDate
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.runBlocking
@@ -60,6 +62,35 @@ class MealLogViewModelTest {
             assertEquals(200.0, calories("serving", 2.0), 1e-9)
             assertEquals(300.0, calories("serving", 3.0), 1e-9)
             assertEquals(200.0, calories("g", 60.0), 1e-9)
+        } finally {
+            database.close()
+        }
+    }
+
+    // The date picker already rules this out; the view model must refuse it too.
+    @Test
+    fun copyingToTheSameDateAddsNothing() = runBlocking {
+        val database = Room.inMemoryDatabaseBuilder(ApplicationProvider.getApplicationContext(), AppDatabase::class.java).build()
+        try {
+            val entries = MealEntryRepository(database.mealEntryDao())
+            entries.logEntry(coffee)
+            val viewModel = MealLogViewModel(
+                entries, GoalRepository(database.goalDao()),
+                CnfRepository(ApplicationProvider.getApplicationContext()),
+                FoodRepository(database.foodItemDao()), RecipeRepository(database.recipeDao()), LogDateStore()
+            )
+            val day = LocalDate.parse(coffee.date)
+            val source = FoodLogCopySource(day, listOf(coffee))
+            // A refused copy never starts, so the real one after it is the only one that lands.
+            viewModel.copyToDate(source, day) { error("A same-date copy ran") }
+            val done = CompletableDeferred<Boolean>()
+            viewModel.copyToDate(source, day.plusDays(1)) { done.complete(it) }
+            assertEquals(true, withTimeout(10_000) { done.await() })
+            assertEquals(
+                listOf("2026-05-01", "2026-05-02"),
+                database.mealEntryDao().getAllOnce().map { it.date }.sorted()
+            )
+            assertEquals("1 entry copied", viewModel.notice.value?.message)
         } finally {
             database.close()
         }

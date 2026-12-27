@@ -8,6 +8,7 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotDisplayed
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.click
@@ -344,6 +345,70 @@ class TodayScreenTest {
         compose.waitUntil(timeoutMillis = 10_000) {
             runBlocking { database.mealEntryDao().getAllOnce() } == listOfNotNull(original)
         }
+    }
+
+    // The picker labels each day with its full date, e.g. "Monday, December 28, 2026".
+    private fun pickerDay(date: LocalDate) = compose.onNode(
+        hasText(date.format(DateTimeFormatter.ofPattern("EEEE, MMMM d, yyyy", Locale.getDefault())), substring = true)
+            and hasClickAction() and hasAnyAncestor(isDialog())
+    )
+
+    // A day in the same month as the log's day, so the picker shows it without paging.
+    private val copyTarget = startDate.plusDays(1).takeIf { it.month == startDate.month } ?: startDate.minusDays(1)
+
+    private fun entriesOn(date: LocalDate) =
+        runBlocking { database.mealEntryDao().getAllOnce() }.filter { it.date == date.toString() }
+
+    @Test
+    fun copyingTheDayAddsToTheTargetDayAndUndoRemovesOnlyTheCopies() {
+        addLunchAtNoon()
+        val existing = requireNotNull(yogurt()).copy(id = "test-existing", date = copyTarget.toString(), foodName = "Existing")
+        runBlocking { database.mealEntryDao().insert(existing) }
+        val originals = entriesOn(startDate)
+
+        compose.onNodeWithContentDescription("Day options").performClick()
+        compose.onNodeWithText("Copy day to another date").performClick()
+        compose.onNodeWithText("Copy 2 entries to").assertIsDisplayed()
+        compose.onNodeWithText("Copy").assertIsNotEnabled()
+        pickerDay(startDate).assertIsNotEnabled()
+        pickerDay(copyTarget).performClick()
+        compose.onNodeWithText("Copy").assertIsEnabled().performClick()
+
+        waitForText("2 entries copied")
+        waitForText("Existing")
+        val copies = entriesOn(copyTarget) - existing
+        assertEquals(listOf(480, 720), copies.map { it.timeMinutes }.sorted())
+        assertEquals(originals, entriesOn(startDate))
+        compose.onNodeWithText("Undo").performClick()
+        compose.waitUntil(timeoutMillis = 10_000) { entriesOn(copyTarget) == listOf(existing) }
+        assertEquals(originals, entriesOn(startDate))
+    }
+
+    @Test
+    fun copyingAnHourLeavesOutTheOtherHours() {
+        addLunchAtNoon()
+        compose.onNodeWithText("8 AM").performClick()
+        compose.onNodeWithText("Copy 8 AM to another date").performClick()
+        pickerDay(copyTarget).performClick()
+        compose.onNodeWithText("Copy").performClick()
+
+        waitForText("1 entry copied")
+        assertEquals(listOf("Greek yogurt" to 480), entriesOn(copyTarget).map { it.foodName to it.timeMinutes })
+        assertEquals(2, entriesOn(startDate).size)
+    }
+
+    @Test
+    fun copyIsUnavailableWithNothingToCopy() {
+        waitForText("Greek yogurt")
+        compose.onNodeWithContentDescription("Day options").assertIsEnabled()
+        compose.onNode(hasText("8 AM") and hasClickAction()).assertIsEnabled()
+
+        compose.runOnIdle { themeRepository.setShowEmptyLogHours(true) }
+        compose.onNodeWithContentDescription("Next day").performClick()
+        waitForText("No food logged. Tap + beside an hour to add food.")
+        compose.onNodeWithContentDescription("Day options").assertIsNotEnabled()
+        compose.onNodeWithText("12 AM").assertIsDisplayed()
+        compose.onNode(hasText("12 AM") and hasClickAction()).assertDoesNotExist()
     }
 
     @Test

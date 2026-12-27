@@ -1,13 +1,18 @@
 package com.dirac.mactrack.data.dao
 
+import android.database.sqlite.SQLiteException
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.dirac.mactrack.data.AppDatabase
 import com.dirac.mactrack.data.entity.MealEntry
+import com.dirac.mactrack.ui.feature.today.copiesFor
+import java.time.LocalDate
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 
@@ -48,6 +53,41 @@ class FoodLogUndoRoomTest {
         val pasted = dao.addEntries(originals.map { it.copy(id = "copy-${it.id}") })
         assertEquals(2000, dao.getAllOnce().size)
         assertEquals(0, dao.undo(pasted))
+        assertOriginals()
+    }
+
+    @Test
+    fun aCopyAddsToTheTargetDayAndUndoRemovesOnlyTheCopies() = runBlocking {
+        dao.insertAll(originals)
+        val alreadyThere = originals.first().copy(id = "already-there", date = "2026-12-31")
+        dao.insert(alreadyThere)
+
+        val copied = dao.addEntries(copiesFor(originals, LocalDate.parse("2026-12-31"), hour = null, now = 9999))
+        assertEquals(1000, copied.size)
+        val target = dao.getForDate("2026-12-31").first()
+        assertEquals(1001, target.size)
+        assertEquals(
+            originals.map { it.copy(id = "", date = "2026-12-31", createdAt = 9999, updatedAt = 9999) },
+            (target - alreadyThere).map { it.copy(id = "") }
+        )
+        assertEquals(originals, dao.getForDate("2026-12-25").first())
+
+        assertEquals(0, dao.undo(copied))
+        assertEquals((originals + alreadyThere).toSet(), dao.getAllOnce().toSet())
+    }
+
+    // One bad row must leave none of the copies behind.
+    @Test
+    fun aCopyThatFailsPartWayAddsNothing() = runBlocking {
+        dao.insertAll(originals)
+        database.openHelper.writableDatabase.execSQL(
+            "CREATE TRIGGER fail_last BEFORE INSERT ON meal_entries WHEN NEW.foodName = 'Food 999' " +
+                "BEGIN SELECT RAISE(ABORT, 'test failure'); END"
+        )
+        val result = runCatching {
+            dao.addEntries(copiesFor(originals, LocalDate.parse("2026-12-31"), hour = null, now = 9999))
+        }
+        assertTrue(result.exceptionOrNull() is SQLiteException)
         assertOriginals()
     }
 
