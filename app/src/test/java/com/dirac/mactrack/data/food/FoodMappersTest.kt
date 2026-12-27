@@ -15,6 +15,29 @@ import org.junit.Test
 class FoodMappersTest {
 
     @Test
+    fun butterShowsServingThenGramsThenFavoritesWithoutChangingSelection() {
+        val label = "serving (2 tsp (10 g))"
+        val units = listOf("g", "tsp", label, "oz").map { PortionUnit(it, Nutrients.ZERO, 1.0) }
+        val food = FoodDetail("Butter", units, "g", 100.0)
+        val result = food.withFavoriteUnits(listOf("ml", "g"))
+        assertEquals(listOf(label, "g", "ml", "tsp", "oz"), result.units.map { it.label })
+        assertEquals("g", result.defaultUnitLabel)
+        assertEquals(100.0, result.defaultAmount, 0.0)
+        assertEquals(label, food.withFavoriteUnits(emptyList()).units.first().label)
+    }
+
+    @Test
+    fun favoritesKeepTheirOrderAndUnknownWeightsStayUnknown() {
+        val serving = PortionUnit("serving", Nutrients.ZERO, null)
+        val food = FoodDetail("Soup", listOf(serving), "serving", 1.0)
+        val pins = listOf("ml", "oz")
+        assertEquals(listOf(serving), food.withFavoriteUnits(pins).units)
+        val grams = PortionUnit("g", Nutrients.ZERO, 1.0)
+        val plain = FoodDetail("Rice", listOf(grams), "g", 100.0)
+        assertEquals(listOf("ml", "oz", "g"), plain.withFavoriteUnits(pins).units.map { it.label })
+    }
+
+    @Test
     fun targetPortionKeepsUnroundedAmountQuantityAndNutrients() {
         val unit = PortionUnit("serving", Nutrients.ZERO.copy(protein = 45.0, kcal = 250.0), 100.0)
         val amount = requireNotNull(portionAmountForTarget(7.0, unit.per.protein))
