@@ -417,6 +417,7 @@ private fun AllTab(
             .collectAsState(initial = emptyList())
         foods
     } else emptyList()
+    val fits = if (!isPicker && query.isBlank()) viewModel.fitSuggestions.collectAsState().value else emptyList()
     val otherRecent = remember(recent, goTo) {
         val suggested = goTo.map { it.sourceType to it.sourceId }.toSet()
         recent.filterNot { (it.sourceType to it.sourceId) in suggested }
@@ -450,6 +451,7 @@ private fun AllTab(
                 item { SectionLabel("Go-to foods") }
                 items(goTo, key = { "go_to_${it.id}" }) { HistoryRow(it) }
             }
+            fitSuggestionRows(fits, onOpenFood, viewModel)
             if (otherRecent.isNotEmpty()) {
                 item { SectionLabel("Recent") }
                 items(otherRecent, key = { "r_${it.id}" }) { HistoryRow(it) }
@@ -706,19 +708,20 @@ private fun QuickAddTab(viewModel: UnifiedSearchViewModel, targetHour: Int?, onD
 }
 
 @Composable
-private fun SectionLabel(text: String) {
+internal fun SectionLabel(text: String) {
     Text(text, style = MaterialTheme.typography.titleSmall)
 }
 
 @Composable
-private fun FoodRow(
+internal fun FoodRow(
     name: String,
     line: String,
-    onOpen: () -> Unit,
+    onOpen: (() -> Unit)?,
     onAdd: () -> Unit,
     favorite: Boolean? = null,
     onToggleFavorite: () -> Unit = {},
-    emojiOverride: String? = null
+    emojiOverride: String? = null,
+    addLabel: String = "Add $name to cart"
 ) {
     Card(
         modifier = Modifier.fillMaxWidth(),
@@ -726,7 +729,7 @@ private fun FoodRow(
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)
     ) {
         Row(
-            modifier = Modifier.fillMaxWidth().clickable(onClick = onOpen).padding(horizontal = 10.dp, vertical = 6.dp),
+            modifier = Modifier.fillMaxWidth().then(if (onOpen != null) Modifier.clickable(onClick = onOpen) else Modifier).padding(horizontal = 10.dp, vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             FoodThumbnail(foodIcon(emojiOverride, name), modifier = Modifier.padding(end = 10.dp))
@@ -754,7 +757,7 @@ private fun FoodRow(
                     contentColor = MaterialTheme.colorScheme.onSurface
                 )
             ) {
-                Icon(Icons.Filled.Add, contentDescription = "Add $name to cart")
+                Icon(Icons.Filled.Add, contentDescription = addLabel)
             }
         }
     }
