@@ -183,6 +183,16 @@ private fun AlgoReassess(
     TextButton(onClick = onSwitch) { Text("Change method") }
 }
 
+// Calories from grams of protein, carbs and fat (4, 4 and 9 per gram), as text for the Calories box.
+// A blank box counts as 0, as it does when saving. Null if any box can't be read as a number.
+internal fun caloriesFromMacros(protein: String, carbs: String, fat: String): String? {
+    if (listOf(protein, carbs, fat).any { isBadNumber(it) }) return null
+    val p = parseNumber(protein) ?: 0.0
+    val c = parseNumber(carbs) ?: 0.0
+    val f = parseNumber(fat) ?: 0.0
+    return (p * 4 + c * 4 + f * 9).roundToInt().toString()
+}
+
 @Composable
 internal fun CustomReassess(
     calorie: Double?,
@@ -202,12 +212,17 @@ internal fun CustomReassess(
     val fatStr = fatDraft ?: fatG?.roundToInt()?.toString().orEmpty()
 
     Text("Custom (advanced)", style = MaterialTheme.typography.titleMedium)
-    Text("Set your calorie and macro targets directly.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    Text("Changing a macro updates the calories. You can still set the calories yourself afterwards.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+
+    // Only a macro edit recalculates, so typed calories stay until the next one.
+    fun updateCalories(protein: String = proteinStr, carbs: String = carbStr, fat: String = fatStr) {
+        caloriesFromMacros(protein, carbs, fat)?.let { calDraft = it }
+    }
 
     NumField(calStr, { calDraft = it }, "Calories")
-    NumField(proteinStr, { proteinDraft = it }, "Protein (g)")
-    NumField(carbStr, { carbDraft = it }, "Carbs (g)")
-    NumField(fatStr, { fatDraft = it }, "Fat (g)")
+    NumField(proteinStr, { proteinDraft = it; updateCalories(protein = it) }, "Protein (g)")
+    NumField(carbStr, { carbDraft = it; updateCalories(carbs = it) }, "Carbs (g)")
+    NumField(fatStr, { fatDraft = it; updateCalories(fat = it) }, "Fat (g)")
 
     Button(
         onClick = {
