@@ -35,10 +35,12 @@ Requires Android 8.0 or newer.
 ## What it does
 
 - **Food logging** — a day view grouped by time, with per-day calorie and macro totals, macro rings
-  and coloured pills, and a scrollable day strip.
+  and coloured pills, and a scrollable day strip. Copy a day or hour to another date, undo the last
+  change, and set saved meals to repeat as tap-to-log suggestions.
 - **Food search across three sources** — a bundled **Canadian Nutrient File** (CNF) of common whole
   foods (offline), your own **saved custom foods**, and **Open Food Facts** for branded/day-to-day
-  products by name or barcode (online, with a graceful offline fallback).
+  products by name or barcode (online, with a graceful offline fallback). It can also suggest your own
+  foods, meals and recipes that fit your remaining macros.
 - **Barcode scanning** — on-device camera scanning (offline, no API key), with a gallery-import option
   and a scan button on the food editor. A scanned code checks your saved foods first, then Open Food
   Facts.
@@ -56,8 +58,8 @@ Requires Android 8.0 or newer.
   meal. Menu photos can be compared for an explicit Cutting or Bulking preference, without automatic
   logging. Fully optional; the app works without it. See "Gemini API key" below.
 - **Backup** — export all your data to a JSON file you control, and import it back on any device.
-- **Personalisation** — light / dark / system theme, a choice of start screen, an optional daily log
-  reminder, and a profile with an emoji or photo avatar.
+- **Personalisation** — light / dark / system theme, a choice of start screen, optional daily
+  reminders to log food and weigh in, and a profile with an emoji or photo avatar.
 
 ## Written in
 

@@ -125,19 +125,19 @@ Supabase gives the pipes (auth, RLS, REST/Realtime); the Room↔Postgres reconci
     delete+insert.
   - `food_items` has no `updated_at` at all — it must get one (see §6) or its edits can't win LWW.
 
-## 6. Room migration 9 -> 10 (add the sync columns)
+## 6. Room migration 10 -> 11 (add the sync columns)
 
-Profile names use schema v9 (PROF-1). Sync must start from the current schema; if another
+Profile names use schema v9 (PROF-1) and recurring meals use v10. Sync must start from the current schema; if another
 local migration lands first, advance this planned pair accordingly.
 
-One additive migration, following the project's migration discipline (add `Migration(9,10)`, register
+One additive migration, following the project's migration discipline (add `Migration(10,11)`, register
 it, rebuild so the exported schema JSON is regenerated and committed, matching `@ColumnInfo` defaults on
 both sides, never destructive):
 
-- Add `updated_at INTEGER NOT NULL DEFAULT 0` (ms) to the seven tables that lack it: `food_items`,
-  `recipes`, `recipe_ingredients`, `meal_templates`, `meal_template_items`, `goals`, `weight_entries`.
+- Add `updated_at INTEGER NOT NULL DEFAULT 0` (ms) to the eight tables that lack it: `food_items`,
+  `recipes`, `recipe_ingredients`, `meal_templates`, `meal_template_items`, `recurring_meals`, `goals`, `weight_entries`.
   (`meal_entries` and `user_profile` already have `updatedAt`.) Stamp it in every write path.
-- If soft-delete is chosen (§5): add `deleted INTEGER NOT NULL DEFAULT 0` to all nine tables and filter
+- If soft-delete is chosen (§5): add `deleted INTEGER NOT NULL DEFAULT 0` to all ten tables and filter
   reads. If tombstone-table is chosen: add a `sync_tombstones` table instead and no per-table `deleted`.
 - No `user_id` in Room (owner is stamped at push).
 
@@ -194,7 +194,7 @@ behind a server-side proxy (an Edge Function), never in the client; HTTPS only; 
   distinct milestone (and resume showcase). So this whole plan is parked until the local app has
   shipped publicly — it stays off the release critical path. Do NOT start building it before then.
 - **Deletes: the `sync_tombstones` table** (not per-table soft-delete columns) — keeps existing
-  reads/queries unchanged. So migration 9->10 adds only `updated_at` to the seven tables, plus the new
+  reads/queries unchanged. So migration 10->11 adds only `updated_at` to the eight tables, plus the new
   `sync_tombstones` table; no per-table `deleted` flag.
 - **Sync cadence: periodic + on-app-open + after-write.** No Realtime at first (can add later if live
   multi-device is wanted).

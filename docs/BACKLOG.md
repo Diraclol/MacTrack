@@ -15,7 +15,7 @@ Current status is in [MACTRACK_STATE.md](MACTRACK_STATE.md); the architecture in
 ### Schema-migration-gated
 
 Each needs a `Migration(N-1, N)`, a database version bump, and a device build so KSP regenerates
-`app/schemas/.../N.json` (currently v9) — done one migration at a time, never destructive.
+`app/schemas/.../N.json` (currently v10) — done one migration at a time, never destructive.
 
 - [x] **PROF-1: Profile name.** Optional local name requested during onboarding and editable/clearable
       on Profile. Additive `Migration(8,9)` and exported v9 schema; names survive goal reassessment
@@ -66,7 +66,7 @@ before release at the user’s request.
 
 - [ ] **ACCT-1: Auth + accounts.** Google + email/password sign-in; three roles (admin / Btester /
       regular) enforced server-side via a JWT claim + RLS; no admin credential in the repo. Full design
-      — schema, RLS, optional-auth, last-write-wins + tombstone sync, Room migration 9->10, and a phased
+      — schema, RLS, optional-auth, last-write-wins + tombstone sync, Room migration 10->11, and a phased
       rollout — is in [SUPABASE_PLAN.md](SUPABASE_PLAN.md). Parked post-release.
 - [ ] **ACCT-2: Shared food database.** A moderated `shared_foods` table Btesters can grow, with
       server-side validation and rate-limiting so it can't be poisoned. SUPABASE_PLAN §2b/§3; Phase 4.
@@ -124,7 +124,7 @@ before release at the user’s request.
 
 ## Shipped
 
-### Schema (DB v1 -> v8)
+### Schema (DB v1 -> v10)
 
 - [x] **SCHEMA-1: Favourites** (v3) — heart custom foods; a Favorites section in search.
 - [x] **SCHEMA-2: Caffeine** (v4) — `caffeineMg` on entries/foods, through totals and the food log.
@@ -132,6 +132,20 @@ before release at the user’s request.
 - [x] **SCHEMA-4: Recipe model** (v6) — `Recipe` + `RecipeIngredient`, per-serving mapping, logging.
 - [x] **SCHEMA-5: Meal-type column** (v7) — shipped, but the UI was reverted; the column is dormant.
 - [x] **SCHEMA-6: Body fat** (v8) — nullable `bodyFatPct`; enables Katch-McArdle TDEE.
+- [x] **Profile name** (v9) — see PROF-1 above.
+- [x] **Recurring meals** (v10) — `recurring_meals`: a saved meal, an hour and weekdays (#36).
+
+### December 2026 updates (PRs #24 to #36)
+
+- [x] **Food log** — Now button, editing a logged recipe, and undo (#28); copy a day or hour to
+      another date (#33); recurring meals with "Skip today" (#36).
+- [x] **Food search** — drink calculator (#26); offline scan message, label calorie check and "Show
+      grams first" (#30); retry and missing-calorie text on branded rows (#32); "Fits what's left"
+      suggestions (#34).
+- [x] **Weight and reminders** — smoothed weight trend (#27); week start day and an optional weigh-in
+      reminder (#29); tapping the log reminder keeps queued foods and drafts (#31).
+- [x] **Fixes** — guided repair of recipes and meals with missing ingredients (#24); streaks ignore
+      future entries (#25); a race in the ingredient draft test (#35).
 
 ### Features / UI
 
